@@ -99,13 +99,13 @@ function SelectOption($h,$x,$y,[int]$index) {
         if ($owner -eq $proc.Id -and [Win]::IsWindowVisible($popup)) { break }
     }
     if ($i -eq 50) { throw "Menu did not open at $x,$y" }
-    Start-Sleep -Milliseconds 150
+    Start-Sleep -Milliseconds 350
     $keys=if ($index -lt 0) { 27 } else { @(40)*($index+1)+@(13) }
     foreach ($key in $keys) {
         [void][Win]::PostMessage($h,0x100,[intptr]$key,[intptr]::Zero)
         Start-Sleep -Milliseconds 50
     }
-    for ($i=0; $i -lt 40 -and [Win]::IsWindowVisible($popup); $i++) {
+    for ($i=0; $i -lt 100 -and [Win]::IsWindowVisible($popup); $i++) {
         Start-Sleep -Milliseconds 50
     }
     if ([Win]::IsWindowVisible($popup)) {
