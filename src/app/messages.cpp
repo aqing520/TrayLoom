@@ -84,6 +84,10 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 panel.draw(hwnd, HDC(wp), ui, p, s, cache, visit, dark());
             return 0;
         case WM_TIMER:
+            if (releasePanelAt && !fly && GetTickCount64() >= releasePanelAt) {
+                releasePanelAt = 0;
+                panel.release();
+            }
             position(false);
             return 0;
         case updated:

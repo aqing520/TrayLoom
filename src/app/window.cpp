@@ -133,7 +133,8 @@ void Application::close() {
     ui = PanelState{};
     anchor = Closed;
     DestroyWindow(old);
-    panel.release();
+    // Reuse drawing resources across quick reopens. Detail sampling still follows panel visibility.
+    releasePanelAt = GetTickCount64() + 2000;
     if (IsWindowVisible(stripWindow()))
         drawBar();
     request();
@@ -173,6 +174,7 @@ void Application::open(Module page, bool toggle) {
         DWORD round = DWMWCP_ROUND;
         DwmSetWindowAttribute(fly, DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof(round));
     }
+    releasePanelAt = 0;
     BOOL isDark = dark();
     DwmSetWindowAttribute(fly, DWMWA_USE_IMMERSIVE_DARK_MODE, &isDark, sizeof(isDark));
     positionPanel();

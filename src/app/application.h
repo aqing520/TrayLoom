@@ -30,6 +30,7 @@ class Application {
     Snapshot s;
     Taskbar task;
     Panel panel;
+    Tick releasePanelAt = 0;
     PanelState ui;
     const Selection* activeOptions = nullptr;
     bool menuShaped = false;
