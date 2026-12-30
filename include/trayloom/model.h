@@ -98,6 +98,7 @@ struct Process {
     double value;
     DWORD pid;
     int instances = 1;
+    double upload = 0;
 };
 struct Pack {
     wstring name;
@@ -113,14 +114,42 @@ struct Thermal {
     Caption source, status;
     std::vector<std::pair<wstring, wstring>> extra;
 };
+enum class NetworkRank { Unavailable, Connections, Rates };
+enum class Engine { Graphics, Compute, Copy, Encode, Decode, Other, Count };
+struct CoreInfo {
+    unsigned physical = 0;
+    int efficiency = -1;
+};
+struct CpuTopology {
+    std::vector<CoreInfo> logical;
+    unsigned physical = 0;
+    int slow = -1, fast = -1;
+    bool hybrid() const { return slow >= 0 && fast > slow; }
+    double coreAverage(const std::vector<double>& load, size_t index) const {
+        if (index >= logical.size() || logical.size() != load.size())
+            return missing;
+        double sum = 0;
+        int n = 0;
+        for (size_t i = 0; i < load.size(); ++i) {
+            if (logical[i].physical == logical[index].physical && load[i] >= 0) {
+                sum += load[i];
+                ++n;
+            }
+        }
+        return n ? sum / n : missing;
+    }
+};
 inline bool hasRanking(Module page) {
-    return page == CPU || page == GPU || page == RAM || page == Disk;
+    return page == CPU || page == GPU || page == RAM || page == Net || page == Disk;
 }
 
 struct Frame {
     unsigned visit = 0;
     int adapter = 0, graphics = 0, volume = 0;
     bool rankWarming = false;
+    NetworkRank networkRank = NetworkRank::Unavailable;
+    CpuTopology topology;
+    std::array<double, size_t(Engine::Count)> engineLoad{missing, missing, missing, missing, missing, missing};
     std::array<Reading, Count> metrics{};
     Series series;
     int range = 0;

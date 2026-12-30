@@ -12,6 +12,31 @@ template <class T> bool info(D3DKMT_HANDLE handle, KMTQUERYADAPTERINFOTYPE type,
     q.PrivateDriverDataSize = sizeof data;
     return D3DKMTQueryAdapterInfo(&q) == 0;
 }
+Engine classify(D3DKMT_HANDLE handle, UINT ordinal) {
+    D3DKMT_NODEMETADATA meta{};
+    meta.NodeOrdinalAndAdapterIndex = ordinal;
+    if (!info(handle, KMTQAITYPE_NODEMETADATA, meta))
+        return Engine::Other;
+    switch (meta.NodeData.EngineType) {
+        case DXGK_ENGINE_TYPE_3D:
+            return Engine::Graphics;
+        case DXGK_ENGINE_TYPE_VIDEO_DECODE:
+            return Engine::Decode;
+        case DXGK_ENGINE_TYPE_VIDEO_ENCODE:
+            return Engine::Encode;
+        case DXGK_ENGINE_TYPE_COPY:
+            return Engine::Copy;
+        default: {
+            auto& name = meta.NodeData.FriendlyName;
+            wstring label(name, std::find(std::begin(name), std::end(name), L'\0'));
+            for (auto& ch : label)
+                ch = wchar_t(towlower(ch));
+            if (label.find(L"compute") != wstring::npos || label.find(L"cuda") != wstring::npos)
+                return Engine::Compute;
+            return Engine::Other;
+        }
+    }
+}
 void closeAdapter(D3DKMT_HANDLE handle) {
     if (!handle)
         return;
@@ -129,6 +154,7 @@ void Engines::release() {
     adapter = {};
     labels.clear();
     pciId.clear();
+    kinds.clear();
     times.clear();
     index = selection = 0;
     last = retry = 0;
@@ -146,6 +172,7 @@ bool Engines::read(Snapshot& s, bool temperature, int selected, bool detail) {
     s.gpuIndex = index;
     s.gpuName = index ? labels[index - 1] : L"";
     s.gpuTemp = s.gpuFan = s.mhz = s.watts = s.vram = s.vramTotal = missing;
+    s.engineLoad.fill(missing);
     auto& load = s.metrics[GPU].value;
     load = missing;
     if (!adapter.hAdapter) {
@@ -171,6 +198,9 @@ bool Engines::read(Snapshot& s, bool temperature, int selected, bool detail) {
         }
     }
     if (detail) {
+        if (kinds.empty())
+            for (UINT i = 0; i < times.size(); ++i)
+                kinds.push_back(classify(adapter.hAdapter, i));
         D3DKMT_NODE_PERFDATA node{};
         if (info(adapter.hAdapter, KMTQAITYPE_NODEPERFDATA, node) && node.Frequency)
             s.mhz = node.Frequency / 1e6;
@@ -188,8 +218,14 @@ bool Engines::read(Snapshot& s, bool temperature, int selected, bool detail) {
         valid = true;
         auto ticks = q.QueryResult.NodeInformation.GlobalInformation.RunningTime.QuadPart;
         // Busiest engine, with 100 ns running-time ticks and elapsed milliseconds.
-        if (last && now > last && times[i] >= 0 && ticks >= times[i])
-            load = std::max(load, std::min(100., (ticks - times[i]) / ((now - last) * 100.)));
+        if (last && now > last && times[i] >= 0 && ticks >= times[i]) {
+            double usage = std::min(100., (ticks - times[i]) / ((now - last) * 100.));
+            load = std::max(load, usage);
+            if (detail) {
+                auto& category = s.engineLoad[size_t(kinds[i])];
+                category = std::max(category, usage);
+            }
+        }
         times[i] = ticks;
     }
     last = now;

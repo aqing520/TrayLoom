@@ -21,7 +21,7 @@ class DetailCache {
         if (before.cpuTemp != after.cpuTemp || before.cores != after.cores)
             pages[CPU].reset();
         if (before.merge != after.merge || before.rows != after.rows)
-            for (Module m : {CPU, GPU, RAM, Disk})
+            for (Module m : {CPU, GPU, RAM, Net, Disk})
                 if (pages[m]) {
                     pages[m]->top.clear();
                     pages[m]->compressed = missing;
@@ -53,7 +53,7 @@ class DetailCache {
             oldCores = std::move(page->cores);
         // The first delta after a page switch has no process baseline yet.
         std::vector<Process> previous;
-        if (live.rankWarming)
+        if (live.rankWarming && (m != Net || page->networkRank == live.networkRank))
             previous = std::move(page->top);
         *page = live;
         if (m != Net)

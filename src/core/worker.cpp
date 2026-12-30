@@ -6,6 +6,7 @@
 #include "monitors/hardware.h"
 #include "monitors/network.h"
 #include "monitors/ranking.h"
+#include "monitors/topology.h"
 #include <powrprof.h>
 #include <psapi.h>
 #include <utility>
@@ -44,6 +45,8 @@ struct Sampler {
             bytes) {
             current.resize(bytes / sizeof(Core));
             LONGLONG all = 0, idle = 0, system = 0;
+            if (detail && cores && prev.size() == current.size())
+                s.cores.assign(current.size(), missing);
             if (prev.size() == current.size())
                 for (size_t i = 0; i < current.size(); i++) {
                     auto di = current[i].IdleTime.QuadPart - prev[i].IdleTime.QuadPart;
@@ -54,7 +57,7 @@ struct Sampler {
                         idle += di;
                         system += dk - di;
                         if (detail && cores)
-                            s.cores.push_back(100. * (dt - di) / dt);
+                            s.cores[i] = 100. * (dt - di) / dt;
                     }
                 }
             if (all) {
@@ -66,6 +69,8 @@ struct Sampler {
             prev.clear();
         if (!detail)
             return;
+        if (s.topology.logical.size() != count)
+            s.topology = cpuTopology(count);
         wchar_t name[256]{};
         DWORD size = sizeof(name);
         if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
@@ -150,6 +155,7 @@ struct Sampler {
             clearSeries(GPU);
             s.gpuName.clear();
             s.gpuIndex = 0;
+            s.engineLoad.fill(missing);
             s.metrics[GPU] = {};
             s.gpuTemp = s.gpuFan = s.vram = s.vramTotal = s.mhz = s.watts = missing;
         }
@@ -344,7 +350,8 @@ struct Sampler {
                 ranking.sample(s, p, r.page, now, gpu.ranking(engines));
             else
                 ranking.sample(s, p, r.page, now, {});
-            s.rankWarming = !nextRank && r.page != RAM && s.top.empty();
+            s.rankWarming =
+                !nextRank && r.page != RAM && s.top.empty() && (r.page != Net || s.networkRank == NetworkRank::Rates);
             nextRank = now + p.rankSeconds * 1000ULL;
         }
         if (rank)

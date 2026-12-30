@@ -8,7 +8,7 @@ namespace trayloom {
 constexpr int barHeight = 38, panelWidth = 322;
 constexpr int ipv6Height = 3 * 22;
 inline int panelHeight(Module m, const Prefs& p, bool showIPv6 = false) {
-    constexpr int height[] = {437, 408, 457, 628, 466, 562, 508, 466};
+    constexpr int height[] = {481, 500, 457, 628, 466, 562, 508, 466};
     if (m == Settings)
         return 501;
     if (m == Dashboard)

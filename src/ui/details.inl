@@ -1,15 +1,27 @@
 void processes(int start) {
+    bool rates = m == Net && s.networkRank == NetworkRank::Rates;
+    auto netTitle = rates ? tr(L"进程上下行 · 全机", L"Process traffic · All adapters")
+                    : s.networkRank == NetworkRank::Connections
+                        ? tr(L"进程 TCP 连接数 · 全机", L"TCP connections · All adapters")
+                        : tr(L"网络进程", L"Network processes");
     const wchar_t* titles[] = {tr(L"进程 CPU 占用", L"Top CPU"), tr(L"进程最忙 GPU 引擎", L"Busiest GPU engine"),
-                               tr(L"进程工作集", L"Working set"), L"",
+                               tr(L"进程工作集", L"Working set"), netTitle,
                                tr(L"进程读写 · 含非磁盘 I/O", L"Process I/O · all sources")};
+    if (m == Net && s.networkRank == NetworkRank::Connections)
+        text(tr(L"速率统计不可用，按已建立的 TCP 连接数排序", L"Rates unavailable · Ranked by TCP connections"), 12,
+             start - 18.f, 298, 11, c.muted, center);
     bool previous = s.rankWarming && !s.top.empty();
     section(wstring(titles[m]) + (previous ? tr(L" · 上次", L" · Last") : L""), float(start),
-            previous               ? 115.f
+            previous || m == Net   ? 115.f
             : m == CPU || m == RAM ? 55.f
                                    : 90.f);
     if (s.ranking != m || s.top.empty()) {
-        text(m == GPU ? tr(L"暂无活跃引擎数据", L"No active GPU engines")
-                      : tr(L"等待进程采样…", L"Waiting for process samples…"),
+        text(m == Net && !s.rankWarming && s.ranking == Net
+                 ? (s.networkRank == NetworkRank::Unavailable ? tr(L"无法读取网络进程", L"Network data unavailable")
+                    : rates                                   ? tr(L"暂无进程流量", L"No process traffic")
+                            : tr(L"暂无已建立的 TCP 连接", L"No established TCP connections"))
+             : m == GPU ? tr(L"暂无活跃引擎数据", L"No active GPU engines")
+                        : tr(L"等待进程采样…", L"Waiting for process samples…"),
              15, start + 24.f, 292, 12, c.muted, center);
         return;
     }
@@ -23,36 +35,102 @@ void processes(int start) {
             dc->DrawBitmap(icon, RectF(17, y - 8, 33, y + 8));
         else
             text(L"\xe737", 17, y, 16, 13, c.muted, center, false, true);
-        text(item.name + (item.instances > 1 ? L"  ×" + num(item.instances) : L""), 40, y, 156, 13, c.text);
+        text(item.name + (item.instances > 1 ? L"  ×" + num(item.instances) : L""), 40, y, rates ? 84.f : 156.f, 13,
+             c.text);
+        if (rates) {
+            text(L"↓ " + rate(item.value, prefs.bits), 125, y, 88, 11, c.text, right, true);
+            text(L"↑ " + rate(item.upload, prefs.bits), 215, y, 90, 11, c.text, right, true);
+            continue;
+        }
         text(m == RAM    ? num(item.value / 1048576, 1, L" MiB")
+             : m == Net  ? num(item.value)
              : m == Disk ? rate(item.value)
                          : percent(item.value, 1),
              199, y, 106, 13, c.text, right, true);
     }
 }
 void processorDetails() {
+    const auto& topology = s.topology;
+    bool mapped = topology.physical && topology.logical.size() == s.cores.size();
+    bool hybrid = mapped && topology.hybrid();
+    wstring description = topology.physical ? num(topology.physical) + tr(L" 核 · ", L" cores · ") +
+                                                  num(double(topology.logical.size())) + tr(L" 线程", L" threads")
+                                            : tr(L"处理器拓扑不可用", L"Topology unavailable");
+    text(description, 16, 306, 290, 13, c.text, center, true);
     if (prefs.cores && !s.cores.empty()) {
         float step = 292.f / float(s.cores.size());
+        double sums[2]{};
+        int counts[2]{};
+        size_t peak = 0;
+        int jFocus = (ui.hover >= CoreBar ? ui.hover : ui.focus) - CoreBar;
+        bool hovered = jFocus >= 0 && size_t(jFocus) < s.cores.size();
         for (size_t j = 0; j < s.cores.size(); ++j) {
             float x = 15 + step * float(j), bar = std::max(.5f, step - 2.f);
+            if (mapped && j + 1 < s.cores.size() && step > 9 &&
+                topology.logical[j].physical != topology.logical[j + 1].physical)
+                bar -= 2.f;
             float h = 24 * float(s.cores[j]) / 100;
-            ui.controls.push_back({{int(x), 300, int(x + step), 331}, int(CoreBar) + int(j)});
-            box(x, 304, bar, 24, 2, c.rule);
+            int group = hybrid && topology.logical[j].efficiency < topology.fast;
+            if (s.cores[j] >= 0) {
+                sums[group] += s.cores[j];
+                ++counts[group];
+                if (s.cores[j] > s.cores[peak])
+                    peak = j;
+            }
+            ui.controls.push_back({{int(x), 318, int(x + step), 351}, int(CoreBar) + int(j)});
+            box(x, 322, bar, 24, 2, hovered && size_t(jFocus) == j ? c.track : c.rule);
             if (h > 0)
-                box(x, 328 - h, bar, h, std::min(2.f, h / 2), c.blue);
+                box(x, 346 - h, bar, h, std::min(2.f, h / 2), group ? c.orange : c.blue);
         }
-        int j = (ui.hover >= CoreBar ? ui.hover : ui.focus) - CoreBar;
-        text(j >= 0 && size_t(j) < s.cores.size()
-                 ? L"CPU " + num(j) + L"   " + percent(s.cores[j], 1)
-                 : num(double(s.cores.size())) + tr(L" 个逻辑处理器", L" logical CPUs"),
-             16, 342, 132, 11, c.muted);
+        size_t index = hovered ? size_t(jFocus) : peak;
+        wstring detail = hovered ? L"" : tr(L"最忙  ", L"Peak  ");
+        if (mapped)
+            detail += tr(L"核心 ", L"Core ") + num(topology.logical[index].physical) + L"  ·  ";
+        detail += L"CPU " + num(double(index)) + L"   " + percent(s.cores[index], 1);
+        text(detail, 15, 362, 292, 12, c.text, center);
+        if (hybrid) {
+            for (int i : {0, 1}) {
+                float x = 18.f + 148 * i;
+                box(x, 380, 8, 8, 2, i ? c.orange : c.blue);
+                text(i ? tr(L"能效核", L"Efficiency") : tr(L"性能核", L"Performance"), x + 14, 384, 80, 12, c.text);
+                text(percent(counts[i] ? sums[i] / counts[i] : missing, 1), x + 83, 384, 54, 12, c.text, right, true);
+            }
+        } else if (mapped && topology.physical < s.cores.size())
+            text(tr(L"该物理核心平均占用  ", L"Physical core average  ") +
+                     percent(topology.coreAverage(s.cores, index), 1),
+                 15, 384, 292, 12, c.muted, center);
+        else
+            text(tr(L"指向柱图查看各线程占用", L"Hover over a bar to inspect a thread"), 15, 384, 292, 12, c.muted,
+                 center);
+    } else {
+        text(prefs.cores ? tr(L"等待核心采样…", L"Waiting for core samples…")
+                         : tr(L"逻辑处理器柱图已关闭", L"Processor bars are off"),
+             15, 350, 292, 12, c.muted, center);
     }
     text(tr(L"系统  ", L"Kernel ") + percent(s.kernel, 1) + tr(L"     用户  ", L"   User ") +
              percent(s.kernel < 0 ? -1 : std::max(0., s.metrics[CPU].value - s.kernel), 1),
-         126, 342, 180, 11, c.muted, right);
+         15, 406, 292, 12, c.muted, center);
     row(tr(L"均值  1 / 5 / 15 分钟", L"Avg  1 / 5 / 15 min"),
-        percent(s.averages[0], 1) + L"   " + percent(s.averages[1], 1) + L"   " + percent(s.averages[2], 1), 367);
-    text(tr(L"按已有采样计算，不足时长不补点", L"Based on available samples only"), 15, 389, 292, 11, c.muted, center);
+        percent(s.averages[0], 1) + L"   " + percent(s.averages[1], 1) + L"   " + percent(s.averages[2], 1), 430);
+}
+
+void gpuEngines() {
+    const wchar_t* engineNames[] = {L"3D",
+                                    tr(L"计算", L"Compute"),
+                                    tr(L"复制", L"Copy"),
+                                    tr(L"编码", L"Encode"),
+                                    tr(L"解码", L"Decode"),
+                                    tr(L"其他", L"Other")};
+    section(tr(L"引擎占用 · 同类取最高", L"Engines · Peak per type"), 394, 85);
+    for (int i = 0; i < int(Engine::Count); ++i) {
+        float x = 17.f + (i % 2) * 151, y = 416.f + (i / 2) * 20;
+        double load = s.engineLoad[i];
+        text(engineNames[i], x, y, 57, 12, c.text);
+        box(x + 58, y - 2, 30, 4, 2, c.track);
+        if (load > 0)
+            box(x + 58, y - 2, float(.3 * load), 4, 2, c.blue);
+        text(percent(load, 1), x + 89, y, 48, 12, c.text, right, true);
+    }
 }
 void ipField(const wchar_t* key, const wstring& value, float y, float width = 219) {
     text(key, 17, y, 63, 12, c.muted);
@@ -251,6 +329,7 @@ void detailPage() {
                    true);
             row(tr(L"核心频率", L"Core clock"), num(s.mhz, 0, L" MHz"), 345);
             row(tr(L"显存容量", L"VRAM capacity"), gib(s.vramTotal), 368);
+            gpuEngines();
             break;
         case RAM: {
             double used = s.metrics[RAM].value;

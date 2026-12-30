@@ -99,16 +99,20 @@ function SelectOption($h,$x,$y,[int]$index) {
         if ($owner -eq $proc.Id -and [Win]::IsWindowVisible($popup)) { break }
     }
     if ($i -eq 50) { throw "Menu did not open at $x,$y" }
+    Start-Sleep -Milliseconds 150
     $keys=if ($index -lt 0) { 27 } else { @(40)*($index+1)+@(13) }
     foreach ($key in $keys) {
         [void][Win]::PostMessage($h,0x100,[intptr]$key,[intptr]::Zero)
         Start-Sleep -Milliseconds 50
     }
-    Start-Sleep -Milliseconds 180
+    for ($i=0; $i -lt 40 -and [Win]::IsWindowVisible($popup); $i++) {
+        Start-Sleep -Milliseconds 50
+    }
     if ([Win]::IsWindowVisible($popup)) {
         [void][Win]::PostMessage($h,0x100,[intptr]27,[intptr]::Zero)
         throw "Menu did not dismiss at $x,$y"
     }
+    Start-Sleep -Milliseconds 180
 }
 function CaptureWindow($h,$name) {
     $isStrip=$h -eq $bar
@@ -208,7 +212,7 @@ try {
     CaptureWindow $panel cpu
     SelectOption $panel 256 183 1
     CaptureWindow $panel history
-    Click $panel 160 555
+    Click $panel 160 599
     CaptureWindow $panel samples
     Click $panel 23 20
     if ($MeasureSeconds -gt 0) {
@@ -236,7 +240,7 @@ try {
         if ($n -eq 3) {
             $compact=Bounds $panel
             $height=[math]::Round(($compact.b-$compact.t)*322/($compact.r-$compact.l))
-            if ([math]::Min([math]::Abs($height-628),[math]::Abs($height-584)) -gt 2) { throw 'Network did not open collapsed' }
+            if ([math]::Min([math]::Abs($height-765),[math]::Abs($height-721)) -gt 2) { throw 'Network did not open collapsed' }
             Click $panel 264 ($height-20)
             $expanded=Bounds $panel
             if ([math]::Abs(($expanded.b-$expanded.t)*322/($expanded.r-$expanded.l)-($height+66)) -gt 2) { throw 'Advanced did not expand' }
@@ -338,7 +342,7 @@ try {
     if ([math]::Abs(($r.r-$r.l)*96/[Win]::GetDpiForWindow($bar)-354) -gt 1) { throw 'Legacy charts migration failed' }
     Click $bar 21 15
     $r=Bounds (Window Panel)
-    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-437) -gt 2) { throw 'Zero rows was ignored' }
+    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-481) -gt 2) { throw 'Zero rows was ignored' }
     Send $bar 0x111 101
     $panel=Window Panel
     Click $panel 194 56

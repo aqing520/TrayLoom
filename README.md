@@ -19,7 +19,7 @@ Run these commands in PowerShell from the repository root.
 .\bin\TrayLoom.exe
 ```
 
-Version 0.2.5 ships as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. TrayLoom saves settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
+The 0.3.0 development build runs as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. TrayLoom saves settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
 
 ## Using TrayLoom
 
@@ -53,7 +53,7 @@ Launch at sign-in is off by default. Enabling it adds an entry to the current us
 
 Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of live data and 1, 6, 12, or 24 hours of history. Longer views show one-minute averages. The table also lists minimums and maximums. Gaps indicate missing samples, for example when a counter needs a second reading or a device reports no value.
 
-Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, and disk rankings run on demand in their detail panels. Choose 0, 3, 5, or 8 rows, adjust the refresh interval, or group processes by name. Setting the row count to zero disables ranking queries.
+Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, network, and disk rankings run on demand in their detail panels. Choose 0, 3, 5, or 8 rows, adjust the refresh interval, or group processes by name. Setting the row count to zero disables ranking queries.
 
 By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` beside the executable every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
 
@@ -64,12 +64,20 @@ Both active network checks are off by default. Each requires a separate opt-in a
 - **Gateway latency** sends one ICMP request to the active interface's default gateway at most once every five seconds. Latency is the round-trip time. Jitter is the absolute difference between successive successful measurements. A gateway can ignore requests while internet access still works. Click the chart title to view latency history.
 - **Public IP lookup** in **Settings → Sampling** offers **Off**, **IP only** (ipify at `https://api64.ipify.org/`), and **IP and region** (Cloudflare at `https://www.cloudflare.com/cdn-cgi/trace`). Existing ipify settings stay unchanged. Only the selected service receives the request and sees your outgoing IP. Cloudflare returns the address and an approximate country or region code together. The badge (for example, **JP**) reflects the network exit point, which can change with a VPN. If the code is unavailable, only the address appears. TrayLoom disables redirects, authentication, and cookies. Successful results stay in memory for five minutes. Closing the panel allows an outstanding request to finish and stops further queries. Failed requests wait at least a minute before retrying. Switching adapters, changing networks, or changing the lookup mode clears the cache.
 
+### Network process ranking
+
+Open Network with at least one ranking row enabled. This ranking covers all adapters, even when the chart shows a single adapter.
+
+- With permission to start a real-time Windows kernel network trace, TrayLoom ranks processes by combined TCP and UDP traffic and shows download and upload separately. The collector counts bytes by process ID in memory. It writes no trace file and sends no test traffic. Event buffering, loopback traffic, and short-lived processes can make rates differ from interface counters.
+- If tracing is unavailable, the panel ranks processes by established IPv4 and IPv6 TCP connections. The number is a connection count. A process with many connections can be idle. TrayLoom never requests elevation automatically.
+- Closing the panel, switching modules, pausing sampling, or setting ranking rows to zero stops collection.
+
 ## Understanding the readings
 
 | Module | What the readings mean |
 | --- | --- |
-| CPU | Usage comes from differences in logical processor run times. Frequency is an estimate from Windows power management. The 1-, 5-, and 15-minute values average available utilization samples. Process percentages are relative to total machine capacity. |
-| GPU | Click the device name to select a hardware adapter. Automatic selection prefers NVIDIA. WDDM usage reflects the busiest engine. Dedicated memory measures resident bytes and may differ from physical capacity. Click the chart title to switch to VRAM history. Each process uses its busiest engine on the selected adapter. Grouped totals can exceed 100%. |
+| CPU | Usage comes from differences in logical processor run times. Hover over a bar for its logical processor and physical core. Windows CPU sets supply core and thread counts. On hybrid CPUs, blue and orange show the highest performance class and the remaining classes. Each average uses the available logical processors in that group. If the mapping is ambiguous, core labels are omitted. Frequency is an estimate from Windows power management. The 1-, 5-, and 15-minute values average available utilization samples. Process percentages are relative to total machine capacity. |
+| GPU | Click the device name to select a hardware adapter. Automatic selection prefers NVIDIA. WDDM usage reflects the busiest engine. The engine breakdown shows the busiest node in each of 3D, compute, copy, encode, decode, and other. A dash means no distinct reading is available. Some drivers report compute workloads through 3D. Dedicated memory measures resident bytes and may differ from physical capacity. Click the chart title to switch to VRAM history. Each process uses its busiest engine on the selected adapter. Grouped totals can exceed 100%. |
 | Memory | Shows physical usage, available memory, commit and limit, system cache, paged and nonpaged pools, and page file usage. Compressed memory uses the Windows Memory Compression working set when process queries are enabled. Categories overlap. The 80% and 90% color thresholds are visual cues. |
 | Network | By default, TrayLoom calculates deltas per active physical interface and sums them. Select a single adapter to include a virtual interface. View live traffic, link speed, and hardware addresses in the panel. Traffic rates can use bytes or bits. |
 | Disk | Default rates and totals come from PDH counters for all physical disks. Capacity and health refer to the selected volume, initially the system volume. Click the volume name to choose a fixed or removable drive. Counter totals cover the monitoring period, not lifetime SSD writes. Process I/O is system-wide and can include non-disk operations. |

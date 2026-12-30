@@ -1,6 +1,7 @@
 #pragma once
 #include <trayloom/model.h>
 #include <winternl.h>
+#include "network_rank.h"
 #include <unordered_map>
 
 namespace trayloom {
@@ -10,11 +11,13 @@ class Ranking {
         Tick read, write;
     };
     std::unordered_map<DWORD, Times> prev;
+    NetworkRanking network;
     Tick last = 0;
     ULONG capacity = 1024 * 1024;
 
   public:
     void clear() {
+        network.clear();
         prev.clear();
         last = 0;
     }
@@ -22,6 +25,13 @@ class Ranking {
                 const std::vector<std::pair<DWORD, double>>& counters) {
         s.ranking = page;
         s.top.clear();
+        NetworkRows traffic;
+        if (page == Net) {
+            traffic = network.sample(now);
+            s.networkRank = traffic.mode;
+            if (traffic.values.empty())
+                return;
+        }
         if (page == RAM)
             s.compressed = missing;
         std::unordered_map<DWORD, double> byPid;
@@ -56,10 +66,15 @@ class Ranking {
             auto& name = info->ImageName;
             auto offset = uintptr_t(name.Buffer) - uintptr_t(buf.data());
             if (pid && name.Length && offset < bytes && name.Length <= bytes - offset) {
-                double value = missing;
+                double value = missing, upload = 0;
                 if (page == RAM)
                     value = double(info->WorkingSetSize);
-                else if (page == GPU) {
+                else if (page == Net) {
+                    if (auto it = traffic.values.find(pid); it != traffic.values.end()) {
+                        value = it->second.value;
+                        upload = it->second.other;
+                    }
+                } else if (page == GPU) {
                     if (auto it = byPid.find(pid); it != byPid.end())
                         value = it->second;
                 } else {
@@ -89,11 +104,12 @@ class Ranking {
                         if (!inserted) {
                             auto& item = s.top[it->second];
                             item.value += value;
+                            item.upload += upload;
                             ++item.instances;
                         } else
-                            s.top.push_back({label, value, pid});
+                            s.top.push_back({label, value, pid, 1, upload});
                     } else
-                        s.top.push_back({label, value, pid});
+                        s.top.push_back({label, value, pid, 1, upload});
                 }
             }
             if (info->NextEntryOffset < sizeof(Info))
@@ -103,8 +119,10 @@ class Ranking {
         prev = std::move(current);
         last = now;
         auto count = std::min(size_t(p.rows), s.top.size());
-        std::partial_sort(s.top.begin(), s.top.begin() + count, s.top.end(),
-                          [](auto& a, auto& b) { return a.value > b.value; });
+        std::partial_sort(s.top.begin(), s.top.begin() + count, s.top.end(), [](auto& a, auto& b) {
+            double x = a.value + a.upload, y = b.value + b.upload;
+            return x == y ? a.pid < b.pid : x > y;
+        });
         s.top.resize(count);
     }
 };

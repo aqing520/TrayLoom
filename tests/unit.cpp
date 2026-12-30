@@ -1,6 +1,8 @@
 #include "core/alerts.h"
 #include "core/archive.h"
 #include "monitors/network.h"
+#include "monitors/network_rank.h"
+#include "monitors/topology.h"
 #include "platform/taskbar.h"
 #include "ui/selection.h"
 #include <cstdio>
@@ -13,6 +15,36 @@ using namespace trayloom;
         }                                                                                                              \
     } while (0)
 namespace {
+int testDetails() {
+    auto mixed = describeCores({{0, 8}, {0, 8}, {1, 0}, {2, 0}});
+    CHECK(mixed.physical == 3 && mixed.logical.size() == 4 && mixed.hybrid());
+    CHECK(mixed.coreAverage({10, 30, 80, 20}, 1) == 20);
+    CHECK(mixed.coreAverage({10, missing, 80, 20}, 0) == 10);
+    CHECK(mixed.coreAverage({10, 30}, 0) == missing);
+    CHECK(mixed.coreAverage({10, 30, 80, 20}, 4) == missing);
+    CHECK(!describeCores({{0, 0}, {1, 0}}).hybrid());
+    CHECK(describeCores({{0, 0}, {1, -1}}).logical.empty());
+    Traffic bytes;
+    for (auto id : {10, 26, 42, 58}) {
+        CHECK(bytes.add(id, 500));
+        CHECK(bytes.add(id + 1, 800));
+    }
+    CHECK(!bytes.add(12, 123) && bytes.sent == 2000 && bytes.received == 3200);
+    CHECK(bytes.rateOver(2000).value == 1600 && bytes.rateOver(2000).other == 1000);
+    CHECK(bytes.rateOver(0).value == missing);
+    DetailCache cache;
+    Frame frame;
+    frame.view = Net;
+    frame.networkRank = NetworkRank::Connections;
+    frame.top = {{L"demo", 10, 42}};
+    cache.update(frame, 0);
+    frame.networkRank = NetworkRank::Rates;
+    frame.top.clear();
+    frame.rankWarming = true;
+    cache.update(frame, 0);
+    CHECK(cache.get(Net)->top.empty());
+    return 0;
+}
 int testSelections() {
     Prefs p;
     PanelState ui;
@@ -52,17 +84,18 @@ int testLayout() {
     Prefs p;
     PanelState panel;
     panel.page = Net;
-    CHECK(!panel.showIPv6 && panel.height(p) == 628);
+    CHECK(!panel.showIPv6 && panel.height(p) == 765);
     panel.showIPv6 = true;
-    CHECK(panel.height(p) == 694);
+    CHECK(panel.height(p) == 831);
     panel.table = true;
-    CHECK(panel.height(p) == 694);
+    CHECK(panel.height(p) == 831);
     panel.compactNet = true;
-    CHECK(panel.height(p) == 650);
+    CHECK(panel.height(p) == 787);
     for (int rows : {0, 3, 5, 8}) {
         p.rows = rows;
-        CHECK(panelHeight(Net, p) == 628 && panelHeight(Net, p, true) == 694);
-        CHECK(!hasRanking(Net) && hasRanking(Disk));
+        int extra = rows ? 27 + rows * 22 : 0;
+        CHECK(panelHeight(Net, p) == 628 + extra && panelHeight(Net, p, true) == 694 + extra);
+        CHECK(hasRanking(Net) && hasRanking(Disk));
     }
     p.rows = 5;
     panel.page = GPU;
@@ -311,8 +344,8 @@ int testPlacement() {
 } // namespace
 
 int main() {
-    if (testSelections() || testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() ||
-        testExpiryAndThresholds() || testPlacement())
+    if (testDetails() || testSelections() || testLayout() || testHistory() || testNetworkAlerts() ||
+        testDetailCache() || testExpiryAndThresholds() || testPlacement())
         return 1;
     puts("PASS: 255 masks, widget modes, units, deltas, 24h history, detail cache, IP expiry, dual-stack network "
          "alerts, battery and left placement");

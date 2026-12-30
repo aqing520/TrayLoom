@@ -14,6 +14,7 @@ class Engines {
     int selection = 0, index = 0;
     Tick retry = 0, last = 0;
     std::vector<LONGLONG> times;
+    std::vector<Engine> kinds;
     ULONG segments = 0;
     double capacity = missing;
     void open(int selected);
