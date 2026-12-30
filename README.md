@@ -1,81 +1,103 @@
 # TrayLoom · 栖格
 
-Windows 11 x64 任务栏系统监控工具。使用 C++20 和 Win32 开发，任务栏用 GDI 绘制，详情页按需加载 Direct2D 和 DirectWrite。布局参考了 [Stats](https://github.com/exelban/stats)。
+**English** | [简体中文](README.zh-CN.md)
 
-## 快速开始
+TrayLoom is a taskbar monitor for Windows 11 x64. Check CPU, GPU, memory, and network activity at a glance. Click a reading to see its history, inspect the busiest processes, or switch devices.
 
-已有可执行文件时，双击 `bin\TrayLoom.exe`。从源码构建需要 Visual Studio 2022 或 Build Tools、桌面 C++ 工作负载、Windows SDK 和 CMake 3.21 以上版本。脚本会先检查 PATH，再查找 Visual Studio 附带的 CMake。
+TrayLoom uses C++20 and Win32. GDI draws the strip, while detail panels load Direct2D and DirectWrite on demand. The layout draws inspiration from [Stats](https://github.com/exelban/stats) for macOS.
 
-在项目根目录打开 PowerShell，执行
+## Quick start
+
+If you already have the executable, run `bin\TrayLoom.exe`. To build from source, install Visual Studio 2022 or Build Tools with the **Desktop development with C++** workload, a Windows SDK, and CMake 3.21 or later. The build script checks your PATH first, then looks for the CMake bundled with Visual Studio.
+
+Run these commands in PowerShell from the repository root.
 
 ```powershell
 .\build.ps1 -Test
 .\bin\TrayLoom.exe
 ```
 
-当前版本为 0.2.4。程序为未签名的便携单文件，无需单独安装 Visual C++ 运行库。正常使用无需管理员权限。设置保存在程序同目录的 `TrayLoom.ini`，目录不可写时只在本次运行生效。
+Version 0.2.4 ships as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. TrayLoom saves settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
 
-## 操作
+## Using TrayLoom
 
-- **语言 / Language**：设置 → 外观（Settings → Appearance）底部选择 ZH 或 EN，即时切换并保存到 INI。默认中文，设备、进程和 Wi-Fi 名称保留系统原文。
-- **位置**：默认在主屏任务栏左侧展示 CPU、GPU、内存和网络。网速旁的红点表示上传，蓝点表示下载。首次运行检测到有效电池电量时也显示电池。约每 3 秒检查 Explorer 按钮边界，避让系统控件和旧版监控条。停靠时，监控条是由 TrayLoom 自己绘制的任务栏子窗口。打开开始菜单时保留原位。左半边放不下、任务栏自动隐藏或系统不允许停靠时，改为工作区左下悬浮。全屏时尽量隐藏。不向 Explorer 注入代码。
-- **详情**：八个模块各自在内存中保留最近一次详情。重新打开时先显示缓存并标注「更新中」，后台采样后替换。需要两次采样的进程排行会短暂标注「上次」。切换设备会清除对应缓存，缓存不写入历史文件。单击模块进入详情，左上角图钉固定，房子图标返回概览，右上角齿轮进入设置。再点同一项、按 Esc 或未固定时点到别处收起。Tab / Shift+Tab 切换控件，空格或 Enter 确认。指向图表可查看原始读数，左右键定位或翻页，底部「采样数据」打开表格。
-- **系统概览**：按当前顺序列出已启用模块和最近一分钟趋势。点行进入单项。开启「单击打开系统概览」后可用 Shift+单击直达单项。概览不拉取各模块进程榜。
-- **托盘**：左键打开设置；右键托盘或监控条可打开任一模块（即使没放在任务栏）、概览、暂停/继续、隐藏/恢复或退出。隐藏不暂停，暂停保留最后快照。重复运行 EXE 只会唤起设置。
+- **Language** — Open **Settings → Appearance** and select **ZH** or **EN** at the bottom. The change takes effect immediately. Chinese is the default. Device, process, and Wi-Fi names retain their original spelling.
+- **Taskbar** — The strip starts on the left of the primary taskbar. A red dot marks uploads and a blue dot marks downloads. On first launch, TrayLoom adds the battery module if Windows reports a valid charge level.
+- **Placement** — The docked strip runs as a child window of the taskbar, so it stays in place when Start opens. TrayLoom checks the available space about every three seconds and avoids system controls and the legacy monitor. If the left half is too crowded, the taskbar auto-hides, or docking is unavailable, the strip floats at the lower left of the work area. TrayLoom tries to hide during full-screen use. It injects no code into Explorer.
+- **Details** — Click a module to open it. Use the pin to keep the panel open, the home button for the overview, or the gear for settings. Click the same module again or press Esc to close. Unpinned panels also close when you click elsewhere.
+- **Charts** — Hover over a chart for individual readings. Use the arrow keys to move between samples or pages. Open the sample table at the bottom for exact values. Tab and Shift+Tab move between controls. Space and Enter activate them.
+- **Overview** — See the last minute of activity for each enabled module in the order you chose. Click a row to open its details. If a single click opens the overview, Shift+click a module to go straight to its details. The overview skips per-process rankings.
+- **System tray** — Left-click the tray icon to open settings. Right-click the icon or strip to open any module, pause sampling, hide the strip, or quit. Hiding keeps sampling active. Pausing freezes the latest snapshot. Launching the executable again opens settings.
 
-### 设置页
+Each of the eight modules keeps its latest detail view in memory. When you reopen a panel, it can show cached readings while new data arrives. Rankings that need two samples may briefly show previous results. Switching devices clears the relevant cache. These cached views stay out of the history file.
 
-| 页面 | 能做什么 |
+### Settings
+
+| Page | Options |
 | --- | --- |
-| 模块 | 点左侧名称开关模块；点组件循环切换数字、数字＋线、数字＋柱、图标、专用读数、圆环或标签，按模块提供适用子集。可单独选间隔、加宽、上下移，监控条即时预览。至少保留一项。 |
-| 外观 | 系统/浅色/深色、悬浮、组合概览、分隔线、间距、满电隐藏、摄氏/华氏、快捷键、登录启动。透明条跟随系统任务栏，所选主题用于详情和悬浮条。 |
-| 采集 | 默认 1/2/5 秒；模块可覆盖为 1/2/5/10/15/30/60 秒，传感器至少 2 秒、蓝牙至少 15 秒。切换温度、逻辑处理器图、排行 0/3/5/8 行、刷新间隔和同名合并。网络支持字节/比特、上下行顺序、可选检查。可开启分钟历史保存。 |
-| 提醒 | CPU、GPU、内存、卷占用、高温、网络变化、蓝牙低电量和电池高低电量。只为已启用模块提醒，默认全部关闭。阈值持续至少 10 秒，恢复后才重新触发，同类冷却 5 分钟。使用系统托盘通知，受勿扰模式影响。 |
+| Modules | Click a name to enable or disable it. Cycle through the supported styles for each module, including numbers, lines, bars, icons, alternate readings, rings, and labels. Adjust width, order, and sampling intervals with a live preview. At least one module stays enabled. |
+| Appearance | Follow the system theme or select light or dark. Configure floating mode, overview behavior, separators, spacing, temperature units, full-battery visibility, hotkeys, and launch at sign-in. The transparent strip follows the taskbar theme. Your theme choice applies to panels and the floating strip. |
+| Sampling | Choose a default interval of 1, 2, or 5 seconds. Individual modules can use 1, 2, 5, 10, 15, 30, or 60 seconds. Sensors have a 2-second minimum and Bluetooth a 15-second minimum. Configure temperatures, logical processors, rankings, network units and direction order, optional network checks, and history storage. |
+| Alerts | Set thresholds for CPU, GPU, memory, volume usage, temperatures, and battery levels. You can also monitor network changes and low Bluetooth batteries. Alerts are off by default and apply only to enabled modules. |
 
-全局快捷键默认关闭。开启后 Ctrl+Alt+0 显示概览，1–8 分别对应 CPU、GPU、内存、网络、磁盘、电池、传感器、蓝牙，不随排序变化。登录启动默认关闭，仅由手动开关写入当前用户的 Run 启动项；移动 EXE 前先关闭此选项。
+Threshold alerts require at least 10 seconds above or below the limit. The reading must recover before another alert can fire, and each alert type has a five-minute cooldown. Windows Do Not Disturb can suppress notifications.
 
-## 历史与隐私
+Global hotkeys are off by default. When enabled, **Ctrl+Alt+0** opens the overview. **Ctrl+Alt+1** through **Ctrl+Alt+8** open CPU, GPU, memory, network, disk, battery, sensors, and Bluetooth in that order, regardless of strip order.
 
-图表右上角循环切换 **1、2、3、5、10 分钟**实时窗口和 **1、6、12、24 小时**回看。长时曲线为分钟均值，表格另含最小和最大值；计数器首次差分、权限不足或设备未上报时保留缺口，不补模拟样本。切换所选显卡、卷、网卡时重置对应曲线。短时和分钟历史均有容量限制。排行只在 CPU、GPU、内存和磁盘单项详情按需计算，设为 0 行关闭进程查询。
+Launch at sign-in is off by default. Enabling it adds an entry to the current user's Windows Run key. Turn it off before moving the executable.
 
-默认历史只在内存中，不上传监控数据。手动开启「保存 24 小时分钟历史」后才会在同目录建立 `TrayLoom.history`，每分钟和正常退出时保存最近 24 小时的分钟统计，包括当前内存中的历史。文件不含进程名、设备名、SSID、IP 或 MAC；关闭开关清空文件中的记录，保留文件头。重启仅恢复小时档回看，不恢复秒级原始点。此文件未加密，如需分享软件只复制 EXE。
+## History and privacy
 
-主动网络功能各自默认关闭，只有打开网络详情且手动启用相应选项时才使用：
+Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of live data and 1, 6, 12, or 24 hours of history. Longer views show one-minute averages. The table also lists minimums and maximums. Gaps indicate missing samples, for example when a counter needs a second reading or a device reports no value.
 
-- 网关检测每次向活动接口的本地默认网关发送一个 ICMP 请求，间隔至少 5 秒。延迟是往返时间，抖动为相邻两次成功读数的绝对差。网关不响应不等于互联网断开。点图表标题切换延迟历史。
-- 公网 IP 使用固定的 `https://api64.ipify.org/`，服务方会看到请求的出口地址。仅查询地址，禁用重定向、身份认证和 Cookie。成功后在内存中缓存 5 分钟，收起面板后保留已发出的查询结果，不在后台发起新请求。切换接口、检测到网络变化或关闭此选项会清除结果，失败至少等 1 分钟再试。
+Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, and disk rankings run on demand in their detail panels. Choose 0, 3, 5, or 8 rows, adjust the refresh interval, or group processes by name. Setting the row count to zero disables ranking queries.
 
-## 读数的含义
+By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` beside the executable every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
 
-| 模块 | 数据来源和限制 |
+The history file is unencrypted. **Share only the executable** when sending the app to someone else.
+
+Both active network checks are off by default. Each requires a separate opt-in and runs only while network details are open.
+
+- **Gateway latency** sends one ICMP request to the active interface's default gateway at most once every five seconds. Latency is the round-trip time. Jitter is the absolute difference between successive successful measurements. A gateway can ignore requests while internet access still works. Click the chart title to view latency history.
+- **Public IP** queries `https://api64.ipify.org/`. The service sees your outgoing IP address. TrayLoom disables redirects, authentication, and cookies. Successful results stay in memory for five minutes. Closing the panel allows an outstanding request to finish and stops further queries. Failed requests wait at least a minute before retrying. Switching adapters, changing networks, or disabling the option clears the cache.
+
+## Understanding the readings
+
+| Module | What the readings mean |
 | --- | --- |
-| CPU | 各逻辑处理器运行时间差；频率为电源接口估计。1/5/15 分钟为该时段已有样本的平均占用率，不是 Unix Load Average。进程占用按整机逻辑处理器归一化。 |
-| GPU | 点设备名切换硬件适配器，自动优先 NVIDIA。WDDM 取最繁忙引擎，专用显存为驱动报告的驻留量，可能不同于显卡标称容量。点图表标题切换显存历史。进程榜取所选适配器上每个 PID 的最忙引擎，不是所有引擎之和。同名合并后可能超过 100%。NVML 按 PCI 地址匹配；详情或必要的驱动回退由同一个 EXE 的 `--gpu-detail` 临时子进程承担，GPU 进程性能计数器也在子进程内。缺少硬件接口时部分读数不可用，访问可能唤醒独显。 |
-| 内存 | 物理用量、可用、提交与上限、系统缓存、分页/非分页池、实际页面文件用量。压缩进程是 Windows Memory Compression 工作集，仅有进程查询时可见。缓存、进程工作集、池等有重叠，不能相加当作总量。占用 80%/90% 为界面提示分界，并非系统内存压力事件。 |
-| 网络 | 默认按活动物理接口分别差分再汇总，可切换为单个活动接口（含虚拟网卡）。显示实时上下行、链路速率和物理地址。Wi-Fi 区显示网络名称、接入点 BSSID、协议、信道和信号质量，部分信息受系统位置权限限制。汇总模式展示首个可读的 Wi-Fi 连接，可点接口按钮切换。网络详情默认显示本地 IPv4、网关和 DNS。点击底部「高级信息 / Advanced」展开 IPv6，再点收起；重新打开详情时默认收起。长 IPv6 自动适配列宽，多个地址可用底部「地址」按钮切换。 |
-| 磁盘 | 默认速率和累计是全部物理盘 PDH 计数器，容量、健康对应系统卷；点卷按钮切换本地固定卷或可移动卷。计数器累计不是 SSD 终身写入量。存储健康、温度和磨损按硬件与权限提供，详情约 30 秒刷新。进程读写为全系统进程 I/O，包含非磁盘 I/O，不归因到所选卷。 |
-| 电池 | 系统电量、供电状态与预计续航；首块系统电池的型号、满充/设计容量、循环、电压、温度和充放电功率依驱动支持。健康估算为满充/设计容量；电流取功率/电压；预计充满按当前正充电速率估计，充电后段可能变化。电池端功率不是适配器额定瓦数。「Windows 应用耗电」打开系统电池用量页，不把 CPU 占用冒充进程功耗。 |
-| 传感器 | 最高温度取可读 CPU/GPU 温度。CPU 优先使用运行中的 LibreHardwareMonitor / OpenHardwareMonitor WMI，再尝试联想 `GetCPUTemp` 和 3 号候选探头；并非已校准的 Tctl/Tdie。风扇 0/1 和探头 4 属于部分联想机型接口。CPU 0 功率为 RAPL 第一封装能量差估计，需要两次有效采样。联想接口如提示无权限，可退出已运行实例后手动以管理员身份启动进行验证。程序只读，不装驱动、不自动提权、不修改 BIOS 或风扇策略。 |
-| 蓝牙 | 读取 Windows 经典蓝牙和低功耗蓝牙的本地设备容器、配对/连接状态和系统电量属性，不扫描、不主动连接。仅用已连接且上报有效电量的设备计算最低值。 |
+| CPU | Usage comes from differences in logical processor run times. Frequency is an estimate from Windows power management. The 1-, 5-, and 15-minute values average available utilization samples. Process percentages are relative to total machine capacity. |
+| GPU | Click the device name to select a hardware adapter. Automatic selection prefers NVIDIA. WDDM usage reflects the busiest engine. Dedicated memory measures resident bytes and may differ from physical capacity. Click the chart title to switch to VRAM history. Each process uses its busiest engine on the selected adapter. Grouped totals can exceed 100%. |
+| Memory | Shows physical usage, available memory, commit and limit, system cache, paged and nonpaged pools, and page file usage. Compressed memory uses the Windows Memory Compression working set when process queries are enabled. Categories overlap. The 80% and 90% color thresholds are visual cues. |
+| Network | By default, TrayLoom calculates deltas per active physical interface and sums them. Select a single adapter to include a virtual interface. View live traffic, link speed, and hardware addresses in the panel. Traffic rates can use bytes or bits. |
+| Disk | Default rates and totals come from PDH counters for all physical disks. Capacity and health refer to the selected volume, initially the system volume. Click the volume name to choose a fixed or removable drive. Counter totals cover the monitoring period, not lifetime SSD writes. Process I/O is system-wide and can include non-disk operations. |
+| Battery | Windows provides charge level, power source, and runtime estimates. The first battery may also report model, capacity, cycles, voltage, current, temperature, and power. Health compares full-charge and design capacity. Current is estimated from power and voltage. Charging slows near full, so time estimates can change. Power refers to the battery terminals. The Windows battery usage link opens system settings. |
+| Sensors | The strip shows the highest available CPU or GPU temperature. CPU readings prefer a running LibreHardwareMonitor or OpenHardwareMonitor WMI provider. Some Lenovo models expose additional temperature, fan, and power readings. See the hardware notes below. |
+| Bluetooth | Lists local classic and low-energy Bluetooth devices, pairing and connection status, and battery values reported by Windows. The strip uses the lowest reported battery among connected devices. TrayLoom performs no active scans or connection attempts. |
 
-## 工程结构
+### Hardware and network notes
 
-| 路径 | 职责 |
+- **GPU** — NVML devices are matched by PCI address. A temporary instance of the same executable with `--gpu-detail` handles detailed queries, driver fallback, and GPU process counters. Queries may wake a discrete GPU. Missing driver interfaces can leave readings unavailable.
+- **Network** — Wi-Fi details include the network name, access point BSSID, channel, protocol, and signal quality. Windows location permissions may limit access. Aggregate mode shows the first readable Wi-Fi connection. The default view shows local IPv4, gateway, and DNS information. **Advanced** expands IPv6 addresses for the current visit. Use the address button to cycle through multiple entries.
+- **Storage and sensors** — Storage health, temperature, and wear refresh about every 30 seconds when supported. Lenovo `GetCPUTemp`, probe 4, and fan channels 0 and 1 are model-specific. The third candidate temperature probe is a fallback and may differ from calibrated Tctl/Tdie readings. CPU 0 power estimates the first package's RAPL energy delta over two readings. If a Lenovo interface denies access, you can exit TrayLoom and run it as administrator to check that reading. TrayLoom installs no driver, requests no automatic elevation, and leaves BIOS and fan settings unchanged.
+
+## Project layout
+
+| Path | Purpose |
 | --- | --- |
-| `include/trayloom/` | 跨模块共享的配置、采样快照、设备数据和格式化函数 |
-| `src/main.cpp` | 应用入口、窗口消息和交互 |
-| `src/core/` | 采样调度、提醒、配置读写、历史和详情缓存 |
-| `src/monitors/` | 硬件与网络采集、进程排行和 GPU 辅助进程 |
-| `src/platform/` | Windows 任务栏定位、控件避让 |
-| `src/ui/` | 监控条、详情、图表和设置界面 |
-| `resources/` | 图标与版本资源模板，版本号取自 `CMakeLists.txt` |
-| `tests/` | 单元测试、桌面交互测试和可选的旧版性能对比 |
+| `include/trayloom/` | Shared configuration, snapshots, device types, and formatting |
+| `src/main.cpp` | Application entry point, window messages, and input |
+| `src/core/` | Sampling schedule, alerts, settings, history, and detail cache |
+| `src/monitors/` | Hardware and network data, process rankings, and GPU helper |
+| `src/platform/` | Windows taskbar discovery and placement |
+| `src/ui/` | Strip, detail panels, charts, and settings |
+| `resources/` | Icon, application manifest, and version resource template. CMake supplies the version. |
+| `tests/` | Unit tests, desktop interaction tests, and optional comparisons with the legacy monitor |
 
-## 构建与测试
+## Building and testing
 
-`build.ps1` 调用 CMake 构建 x64 Release，默认将程序安装到 `bin`。加 `-Test` 会先运行单元测试，通过后再安装。正在运行正式版时可以加 `-Staging`，将测试版写到 `build\TrayLoom.exe`，保留原有程序和配置。
+`build.ps1` builds an x64 Release executable with CMake and installs it in `bin`. Use `-Test` to run unit tests before installation. If TrayLoom is running, add `-Staging` to write to `build\TrayLoom.exe` and leave your installed copy and settings untouched.
 
-如果 CMake 和 CTest 已经加入 PATH，也可以直接执行以下命令。构建产物和本地设置均不纳入版本控制。
+If CMake and CTest are on your PATH, you can run the equivalent commands directly. Git ignores build output and local settings.
 
 ```powershell
 cmake -S . -B build/dev -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
@@ -84,16 +106,16 @@ ctest --test-dir build/dev -C Release --output-on-failure
 cmake --install build/dev --config Release --prefix bin
 ```
 
-桌面测试默认关闭。需要测试时，请退出 TrayLoom，保持桌面已登录、未锁定且没有全屏应用。测试使用临时副本和独立配置。可在上面的 CMake 配置命令后追加 `-DTRAYLOOM_SMOKE_TESTS=ON` 并重新构建、运行 CTest，也可单独测量后台资源占用。
+Interactive desktop tests are off by default. Exit TrayLoom and use an unlocked desktop with no full-screen apps. Tests run a temporary copy with separate settings. Add `-DTRAYLOOM_SMOKE_TESTS=ON` to the CMake configure command, rebuild, and run CTest. To measure background resource use separately, run the following commands.
 
 ```powershell
 .\build.ps1 -Staging -Test
 .\tests\Smoke.ps1 -Staging -MeasureSeconds 30
 ```
 
-可追加 `-Capture build\preview` 保存窗口截图。截图可能包含地址、设备名和进程名。短时资源测量仅反映当前机器和配置。
+Add `-Capture build\preview` to the smoke test to save screenshots. Check them for addresses, device names, and process names before sharing. Short benchmarks reflect the current hardware and settings.
 
-C++ 代码采用 UTF-8 和 4 空格缩进，格式规则见 `.clang-format`。安装 clang-format 并加入 PATH 后可检查全部 C++ 文件。
+C++ files use UTF-8 and four-space indentation. With clang-format on your PATH, check the repository's `.clang-format` rules with the following commands.
 
 ```powershell
 $files = (Get-ChildItem include,src,tests -Recurse -File | Where-Object Extension -in '.cpp','.h','.inl').FullName
