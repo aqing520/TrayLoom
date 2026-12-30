@@ -52,7 +52,7 @@ Global hotkeys are off by default. When enabled, **Ctrl+Alt+0** opens the overvi
 
 Choose **Settings → About → Check for updates** to contact GitHub. TrayLoom skips previews and older versions. **Update and restart** downloads the x64 executable and verifies its size, GitHub SHA-256 digest, product name and version. The project distributes unsigned binaries. The digest checks integrity and relies on the GitHub release account.
 
-Update a portable copy as a regular user in a writable directory. Protected installations require an administrator running the protected copy. The updater keeps a versioned `.bak` beside the executable and attempts to restore it if the new executable fails to launch. Settings, history and sign-in paths stay in place. Versions without the About tab require a manual first upgrade.
+Update a portable copy as a regular user in a writable directory. Protected installations require an administrator running the protected copy. The updater keeps a versioned `.bak` beside the executable and attempts to restore it if the new executable fails to launch. Before replacing the executable, TrayLoom retries unsaved settings and checks that the INI matches the active preferences. If the check fails, the update stops. Check write access or restart to load an externally restored INI. History and sign-in paths stay in place. Versions without the About tab require a manual first upgrade.
 
 Release builds use `.\build.ps1 -Package`. Default source builds show `-dev` and can upgrade to the stable release of the same version.
 

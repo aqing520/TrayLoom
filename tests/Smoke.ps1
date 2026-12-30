@@ -100,6 +100,29 @@ function SelectOption($h,$x,$y,[int]$index) {
     }
     if ($i -eq 50) { throw "Menu did not open at $x,$y" }
     Start-Sleep -Milliseconds 350
+    if ($index -eq -2) {
+        $bounds=Bounds $popup
+        $px=$r.l+[int]($x*$scale)
+        $py=$r.t+[int]($y*$scale)
+        if ($px -ge $bounds.l -and $px -lt $bounds.r -and $py -ge $bounds.t -and $py -lt $bounds.b) {
+            [void][Win]::PostMessage($h,0x100,[intptr]27,[intptr]::Zero)
+            throw "Menu covers its trigger at $x,$y"
+        }
+        # Click the same trigger again while the native menu owns the mouse.
+        [void][Win]::PostMessage($h,0x201,[intptr]1,[intptr]$l)
+        Start-Sleep -Milliseconds 80
+        [void][Win]::PostMessage($h,0x202,[intptr]::Zero,[intptr]$l)
+        Start-Sleep -Milliseconds 250
+        $again=[Win]::FindWindow('#32768',[intptr]::Zero)
+        if ($again -ne [intptr]::Zero -and [Win]::IsWindowVisible($again)) {
+            [void][Win]::GetWindowThreadProcessId($again,[ref]$owner)
+            if ($owner -eq $proc.Id) {
+                [void][Win]::PostMessage($h,0x100,[intptr]27,[intptr]::Zero)
+                throw "Menu reopened at $x,$y"
+            }
+        }
+        return
+    }
     $keys=if ($index -lt 0) { 27 } else { @(40)*($index+1)+@(13) }
     foreach ($key in $keys) {
         [void][Win]::PostMessage($h,0x100,[intptr]$key,[intptr]::Zero)
@@ -273,6 +296,7 @@ try {
     Click $panel 44 56
     Click $panel 40 281
     Click $panel 40 319
+    SelectOption $panel 120 122 -2
     SelectOption $panel 120 122 1
     SelectOption $panel 120 242 1
     SelectOption $panel 178 202 1
@@ -295,6 +319,8 @@ try {
     Click $panel 54 274
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Expected IP and region by default' }
     SelectOption $panel 240 406 0
+    SelectOption $panel 240 406 -2
+    if (!(Get-Content $iniPath -Raw).Contains('PublicIp=0')) { throw 'Collapse changed the lookup mode' }
     SelectOption $panel 240 406 -1
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=0')) { throw 'Esc changed the lookup mode' }
     SelectOption $panel 240 406 2

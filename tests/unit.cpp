@@ -175,6 +175,21 @@ int testConfig() {
     std::swap(p.order[0], p.order[3]);
     CHECK(config.save(p));
     CHECK(config.load() == p);
+    CHECK(Config(filename).load() == p);
+    Config unavailable(L"");
+    CHECK(!unavailable.save(p));
+    CHECK(unavailable.load() == Prefs{});
+    CHECK(!unavailable.prepareUpdate(p, false));
+    CHECK(config.prepareUpdate(p, true));
+    auto changed = p;
+    changed.rows = 3;
+    CHECK(!config.prepareUpdate(changed, true));
+    CHECK(config.load() == p);
+    CHECK(config.prepareUpdate(changed, false));
+    CHECK(Config(filename).load() == changed);
+    CHECK(DeleteFileW(filename));
+    CHECK(config.prepareUpdate(Prefs{}, true));
+    CHECK(GetPrivateProfileIntW(L"TrayLoom", L"Rows", 0, filename) == UINT(Prefs{}.rows));
     CHECK(DeleteFileW(filename));
     return 0;
 }

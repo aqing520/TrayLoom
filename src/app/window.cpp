@@ -130,7 +130,10 @@ void Application::close() {
         return;
     HWND old = fly;
     fly = nullptr;
+    dismissedOption = None;
+    bool saved = ui.saved;
     ui = PanelState{};
+    ui.saved = saved;
     anchor = Closed;
     DestroyWindow(old);
     // Reuse drawing resources across quick reopens. Detail sampling still follows panel visibility.

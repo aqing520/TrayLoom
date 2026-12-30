@@ -23,7 +23,11 @@ void Application::pollUpdate() {
     try {
         release = pendingUpdate.get();
         if (release.status == Status::Ready) {
-            auto result = update::install(release);
+            auto result = Status::SettingsError;
+            if (config.prepareUpdate(p, ui.saved)) {
+                ui.saved = true;
+                result = update::install(release);
+            }
             if (result == Status::Ready) {
                 DestroyWindow(bar);
                 return;

@@ -42,22 +42,25 @@ template <class F> void fields(Prefs& p, F field) {
 }
 } // namespace
 
-Config::Config() : path(dataPath(L"TrayLoom.ini")) {
+Config::Config() = default;
+wstring Config::filename() const {
+    return path ? *path : dataPath(L"TrayLoom.ini");
 }
 Config::Config(wstring filename) : path(std::move(filename)) {
 }
 
 Prefs Config::load() const {
     Prefs p;
+    const auto file = filename();
     UserFileAccess access;
-    if (!access || path.empty())
+    if (!access || file.empty())
         return p;
-    if (GetPrivateProfileIntW(L"TrayLoom", L"Charts", 0, path.c_str())) {
+    if (GetPrivateProfileIntW(L"TrayLoom", L"Charts", 0, file.c_str())) {
         for (int i : {CPU, GPU, RAM, Battery})
             p.format[i] = Graphic;
     }
     fields(p, [&](const wstring& key, auto& value) {
-        int v = int(GetPrivateProfileIntW(L"TrayLoom", key.c_str(), int(value), path.c_str()));
+        int v = int(GetPrivateProfileIntW(L"TrayLoom", key.c_str(), int(value), file.c_str()));
         if constexpr (std::is_same_v<decltype(value), bool&>)
             value = v == 1;
         else
@@ -93,15 +96,39 @@ Prefs Config::load() const {
 }
 
 bool Config::save(Prefs p) const {
+    const auto file = filename();
     UserFileAccess access;
-    if (!access || path.empty())
+    if (!access || file.empty())
         return false;
     wstring entries;
     fields(p, [&](const wstring& key, int value) {
         entries += key + L"=" + std::to_wstring(value);
         entries += L'\0';
     });
-    return WritePrivateProfileSectionW(L"TrayLoom", entries.c_str(), path.c_str()) != FALSE;
+    return WritePrivateProfileSectionW(L"TrayLoom", entries.c_str(), file.c_str()) != FALSE;
+}
+
+bool Config::prepareUpdate(const Prefs& current, bool saved) const {
+    const auto file = filename();
+    if (file.empty())
+        return false;
+    bool write = !saved;
+    if (saved) {
+        UserFileAccess access;
+        if (!access)
+            return false;
+        auto attrs = GetFileAttributesW(file.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES) {
+            if (GetLastError() != ERROR_FILE_NOT_FOUND)
+                return false;
+            // Keep this version's defaults even if the next version changes them.
+            write = true;
+        } else if (attrs & FILE_ATTRIBUTE_DIRECTORY)
+            return false;
+    }
+    // Never replace a configuration restored externally while the app was open.
+    Config target(file);
+    return (!write || target.save(current)) && target.load() == current;
 }
 
 } // namespace trayloom

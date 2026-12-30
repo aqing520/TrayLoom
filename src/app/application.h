@@ -35,6 +35,7 @@ class Application {
     PanelState ui;
     const Selection* activeOptions = nullptr;
     bool menuShaped = false;
+    int dismissedOption = None;
     update::Result release;
     std::future<update::Result> pendingUpdate;
     void beginUpdate();

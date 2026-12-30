@@ -117,22 +117,41 @@ wstring dataPath(const wchar_t* filename) {
     return base + L"\\" + filename;
 }
 
+namespace {
+// A UAC linked token may only allow identification. Build a restricted
+// token locally so user-controlled files are never opened as administrator.
+bool impersonateUser(HANDLE token) {
+    BYTE admin[SECURITY_MAX_SID_SIZE], medium[SECURITY_MAX_SID_SIZE];
+    DWORD size = sizeof admin;
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admin, &size))
+        return false;
+    size = sizeof medium;
+    if (!CreateWellKnownSid(WinMediumLabelSid, nullptr, medium, &size))
+        return false;
+    SID_AND_ATTRIBUTES deny{admin, 0};
+    HANDLE filtered{};
+    if (!CreateRestrictedToken(token, DISABLE_MAX_PRIVILEGE | LUA_TOKEN, 1, &deny, 0, nullptr, 0, nullptr, &filtered))
+        return false;
+    TOKEN_MANDATORY_LABEL label{{medium, SE_GROUP_INTEGRITY}};
+    bool ok = SetTokenInformation(filtered, TokenIntegrityLevel, &label, sizeof(label) + size) &&
+              ImpersonateLoggedOnUser(filtered);
+    CloseHandle(filtered);
+    return ok;
+}
+} // namespace
+
 UserFileAccess::UserFileAccess() {
     HANDLE token{};
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_IMPERSONATE,
+                          &token))
         return;
     DWORD bytes{};
-    TOKEN_ELEVATION_TYPE type{};
-    if (GetTokenInformation(token, TokenElevationType, &type, sizeof(type), &bytes)) {
-        if (type != TokenElevationTypeFull)
+    TOKEN_ELEVATION elevation{};
+    if (GetTokenInformation(token, TokenElevation, &elevation, sizeof(elevation), &bytes)) {
+        if (!elevation.TokenIsElevated)
             ready = true;
-        else {
-            TOKEN_LINKED_TOKEN linked{};
-            if (GetTokenInformation(token, TokenLinkedToken, &linked, sizeof(linked), &bytes)) {
-                ready = impersonating = ImpersonateLoggedOnUser(linked.LinkedToken) != FALSE;
-                CloseHandle(linked.LinkedToken);
-            }
-        }
+        else
+            ready = impersonating = impersonateUser(token);
     }
     CloseHandle(token);
 }

@@ -14,6 +14,7 @@ enum class Status {
     Network,
     Invalid,
     Permission,
+    SettingsError,
     Failed,
     Recovery
 };

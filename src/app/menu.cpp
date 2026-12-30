@@ -1,5 +1,6 @@
 #include "application.h"
 #include "ui/theme.h"
+#include <windowsx.h>
 
 namespace trayloom {
 void Application::shapeMenu(HWND popup) const {
@@ -24,6 +25,9 @@ int Application::choose(int id, Selection options) {
         return -1;
     int x = bounds.left + MulDiv(it->box.right, flyWidth, panelWidth);
     int y = bounds.top + MulDiv(it->box.bottom, flyWidth, panelWidth);
+    TPMPARAMS placement{sizeof(placement)};
+    placement.rcExclude = {bounds.left + MulDiv(it->box.left, flyWidth, panelWidth),
+                           bounds.top + MulDiv(it->box.top, flyWidth, panelWidth), x, y};
     HMENU popup = CreatePopupMenu();
     if (!popup)
         return -1;
@@ -53,7 +57,21 @@ int Application::choose(int id, Selection options) {
     auto original = fly;
     auto generation = visit;
     menuOpen = true;
-    UINT result = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY, x, y, 0, fly, nullptr);
+    UINT result =
+        TrackPopupMenuEx(popup, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY | TPM_VERTICAL, x, y, fly, &placement);
+    // A click outside a menu dismisses it on button-down. The panel still
+    // receives the release, sometimes with the original press queued too.
+    if (!result && original == fly && generation == visit) {
+        MSG next{};
+        POINT pt{};
+        if (PeekMessageW(&next, original, WM_LBUTTONDOWN, WM_LBUTTONDOWN, PM_NOREMOVE)) {
+            pt = {bounds.left + GET_X_LPARAM(next.lParam), bounds.top + GET_Y_LPARAM(next.lParam)};
+            if (PtInRect(&placement.rcExclude, pt) &&
+                PeekMessageW(&next, original, WM_LBUTTONDOWN, WM_LBUTTONDOWN, PM_REMOVE))
+                dismissedOption = id;
+        } else if ((GetKeyState(VK_LBUTTON) & 0x8000) && GetCursorPos(&pt) && PtInRect(&placement.rcExclude, pt))
+            dismissedOption = id;
+    }
     menuOpen = false;
     activeOptions = nullptr;
     DestroyMenu(popup);

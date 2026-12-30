@@ -118,6 +118,10 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (strip)
                 return MA_NOACTIVATE;
             break;
+        case WM_LBUTTONDOWN:
+            if (hwnd == fly)
+                dismissedOption = None;
+            break;
         case WM_MOUSEMOVE:
         case WM_LBUTTONUP: {
             bool click = msg == WM_LBUTTONUP;
@@ -138,7 +142,10 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int id = ui.hit(pt);
                 if (click) {
                     ui.focus = None;
-                    action(id);
+                    const bool dismissed = id == dismissedOption;
+                    dismissedOption = None;
+                    if (!dismissed)
+                        action(id);
                 } else {
                     int cursor = id == Chart ? pt.x : -1;
                     if (id != ui.hover || cursor != ui.cursor) {

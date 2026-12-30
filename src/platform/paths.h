@@ -7,7 +7,7 @@ std::wstring executablePath();
 bool protectedExecutable(const std::wstring& path);
 std::wstring dataPath(const wchar_t* filename);
 
-// Use the filtered token for user data, even when the monitor runs elevated.
+// Use a restricted token for user data, even when the monitor runs elevated.
 class UserFileAccess {
     bool impersonating = false;
     bool ready = false;

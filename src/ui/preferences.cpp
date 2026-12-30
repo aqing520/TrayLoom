@@ -62,6 +62,9 @@ void PanelView::about() {
         case Status::Invalid:
             message = tr(L"版本或文件校验失败，已取消更新", L"Verification failed. Update canceled.");
             break;
+        case Status::SettingsError:
+            message = tr(L"配置未保存或已更改，已暂停更新", L"Settings unsaved or changed. Update paused.");
+            break;
         case Status::Permission:
             message = tr(L"无法更新，请检查目录和运行权限", L"Check folder and app permissions.");
             break;
