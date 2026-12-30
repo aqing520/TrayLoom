@@ -1,4 +1,6 @@
-#include "ui.h"
+#include "strip.h"
+#include "theme.h"
+#include <trayloom/format.h>
 
 namespace trayloom {
 namespace {

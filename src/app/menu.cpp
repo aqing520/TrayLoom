@@ -1,4 +1,5 @@
 #include "application.h"
+#include "ui/theme.h"
 
 namespace trayloom {
 void Application::shapeMenu(HWND popup) const {

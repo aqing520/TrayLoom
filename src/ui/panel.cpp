@@ -1,4 +1,5 @@
 #include "panel_view.h"
+#include "core/detail_cache.h"
 #include <delayimp.h>
 
 namespace trayloom {

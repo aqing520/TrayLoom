@@ -1,5 +1,5 @@
 #include "preference_actions.h"
-#include "ui/ui.h"
+#include "ui/action.h"
 
 namespace trayloom {
 void applyPreference(Prefs& p, Module page, int id, int value) {

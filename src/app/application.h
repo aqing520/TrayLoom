@@ -2,7 +2,9 @@
 #include "core/alerts.h"
 #include "core/config.h"
 #include "core/worker.h"
+#include "core/detail_cache.h"
 #include "ui/selection.h"
+#include "ui/strip.h"
 #include <shellapi.h>
 
 namespace trayloom {

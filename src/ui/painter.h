@@ -1,5 +1,7 @@
 #pragma once
-#include "ui.h"
+#include "panel.h"
+#include "theme.h"
+#include <trayloom/format.h>
 #include <ole2.h>
 #include <d2d1.h>
 #include <dwrite.h>

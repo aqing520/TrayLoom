@@ -1,5 +1,5 @@
 #pragma once
-#include "ui.h"
+#include "panel.h"
 
 namespace trayloom {
 struct Selection {

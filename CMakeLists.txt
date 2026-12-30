@@ -68,7 +68,10 @@ add_executable(TrayLoom WIN32
     src/ui/charts.cpp
     src/ui/details.cpp
     src/ui/preferences.cpp
-    src/ui/ui.h
+    src/ui/action.h
+    src/ui/panel.h
+    src/ui/strip.h
+    src/ui/theme.h
     src/ui/selection.h
     src/ui/selection.cpp
     src/ui/panel.cpp

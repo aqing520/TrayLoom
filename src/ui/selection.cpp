@@ -1,4 +1,5 @@
 #include "selection.h"
+#include <trayloom/format.h>
 
 namespace trayloom {
 Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame& s) {

@@ -7,6 +7,9 @@
 #include "monitors/topology.h"
 #include "platform/taskbar.h"
 #include "ui/selection.h"
+#include "ui/strip.h"
+#include "core/detail_cache.h"
+#include <trayloom/format.h>
 #include <cstdio>
 using namespace trayloom;
 #define CHECK(x)                                                                                                       \
@@ -398,6 +401,7 @@ int main() {
     if (testConfig() || testPreferenceActions() || testDetails() || testSelections() || testLayout() || testHistory() ||
         testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() || testPlacement())
         return 1;
-    puts("PASS: 255 masks, widget modes, units, deltas, 24h history, detail cache, IP expiry, dual-stack network "
+    puts("PASS: settings migration, preference actions, 255 masks, widget modes, units, deltas, 24h history, detail "
+         "cache, IP expiry, dual-stack network "
          "alerts, battery and left placement");
 }
