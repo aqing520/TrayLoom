@@ -74,13 +74,18 @@ Windows 11 x64 任务栏系统监控工具。使用 C++20 和 Win32 开发，任
 | 路径 | 职责 |
 | --- | --- |
 | `include/trayloom/` | 跨模块共享的配置、采样快照、设备数据和格式化函数 |
-| `src/main.cpp` | 应用入口、窗口消息和交互 |
+| `src/main.cpp` | 单实例启动与 GPU 辅助进程入口 |
+| `src/app/` | 窗口生命周期、消息分发、菜单与设置变更 |
 | `src/core/` | 采样调度、提醒、配置读写、历史和详情缓存 |
 | `src/monitors/` | 硬件与网络采集、进程排行和 GPU 辅助进程 |
 | `src/platform/` | Windows 任务栏定位、控件避让 |
 | `src/ui/` | 监控条、详情、图表和设置界面 |
 | `resources/` | 图标与版本资源模板，版本号取自 `CMakeLists.txt` |
 | `tests/` | 单元测试、桌面交互测试和可选的旧版性能对比 |
+
+共享数据结构定义在 `device_data.h` 和 `network_data.h`，由 `src/monitors/` 中对应的采集器填充。新增下拉设置时，在 `src/ui/selection.cpp` 定义选项，在 `src/app/preference_actions.cpp` 应用选中值，在 `src/core/config.cpp` 处理配置读写。窗口操作留在 `src/app/`。
+
+主程序和单元测试链接同一个内部静态库 `trayloom_runtime`。图表、详情和设置页分别编译，共用 `painter.h` 和 `panel_view.h` 中声明的绘图接口。
 
 ## 构建与测试
 
@@ -107,7 +112,7 @@ cmake --install build/dev --config Release --prefix bin
 C++ 代码采用 UTF-8 和 4 空格缩进，格式规则见 `.clang-format`。安装 clang-format 并加入 PATH 后可检查全部 C++ 文件。
 
 ```powershell
-$files = (Get-ChildItem include,src,tests -Recurse -File | Where-Object Extension -in '.cpp','.h','.inl').FullName
+$files = (Get-ChildItem include,src,tests -Recurse -File | Where-Object Extension -in '.cpp','.h').FullName
 clang-format --dry-run --Werror $files
 ```
 

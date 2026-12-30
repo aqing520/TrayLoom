@@ -96,13 +96,18 @@ Open Network with at least one ranking row enabled. This ranking covers all adap
 | Path | Purpose |
 | --- | --- |
 | `include/trayloom/` | Shared configuration, snapshots, device types, and formatting |
-| `src/main.cpp` | Application entry point, window messages, and input |
+| `src/main.cpp` | Single-instance startup and GPU helper entry |
+| `src/app/` | Window lifecycle, messages, menus, and preference changes |
 | `src/core/` | Sampling schedule, alerts, settings, history, and detail cache |
 | `src/monitors/` | Hardware and network data, process rankings, and GPU helper |
 | `src/platform/` | Windows taskbar discovery and placement |
 | `src/ui/` | Strip, detail panels, charts, and settings |
 | `resources/` | Icon, application manifest, and version resource template. CMake supplies the version. |
 | `tests/` | Unit tests, desktop interaction tests, and optional comparisons with the legacy monitor |
+
+Shared types live in `device_data.h` and `network_data.h`. The corresponding probes in `src/monitors/` populate them. For a new setting, define its choices in `src/ui/selection.cpp`, apply the selection in `src/app/preference_actions.cpp`, and handle persistence in `src/core/config.cpp`. Window operations stay in `src/app/`.
+
+The app and unit tests link the same internal static library, `trayloom_runtime`. Each panel page compiles separately and shares the drawing helpers in `painter.h` and `panel_view.h`.
 
 ## Building and testing
 
@@ -129,7 +134,7 @@ Add `-Capture build\preview` to the smoke test to save screenshots. Check them f
 C++ files use UTF-8 and four-space indentation. With clang-format on your PATH, check the repository's `.clang-format` rules with the following commands.
 
 ```powershell
-$files = (Get-ChildItem include,src,tests -Recurse -File | Where-Object Extension -in '.cpp','.h','.inl').FullName
+$files = (Get-ChildItem include,src,tests -Recurse -File | Where-Object Extension -in '.cpp','.h').FullName
 clang-format --dry-run --Werror $files
 ```
 
