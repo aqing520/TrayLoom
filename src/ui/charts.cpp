@@ -1,13 +1,21 @@
-bool paired() const {
+#include "panel_view.h"
+
+namespace trayloom {
+using namespace D2D1;
+
+bool PanelView::paired() const {
     return m == Disk || (m == Net && !ui.alternate);
 }
-bool latency() const {
+
+bool PanelView::latency() const {
     return m == Net && ui.alternate;
 }
-bool memoryChart() const {
+
+bool PanelView::memoryChart() const {
     return m == GPU && ui.alternate;
 }
-wstring formatValue(double v) const {
+
+wstring PanelView::formatValue(double v) const {
     if (paired())
         return rate(v, m == Net && prefs.bits);
     if (memoryChart())
@@ -18,7 +26,8 @@ wstring formatValue(double v) const {
         return degrees(v, prefs.fahrenheit);
     return percent(v, 1);
 }
-wstring historyTitle() const {
+
+wstring PanelView::historyTitle() const {
     if (paired())
         return tr(L"传输速率", L"Throughput");
     if (latency())
@@ -31,11 +40,13 @@ wstring historyTitle() const {
         return tr(L"最低电量", L"Lowest battery");
     return m == Battery ? tr(L"电池电量", L"Battery level") : tr(L"使用率", L"Usage");
 }
-const Series& series() const {
+
+const Series& PanelView::series() const {
     static const Series empty;
     return s.view == m && s.range == ui.range && s.alternate == ui.alternate ? s.series : empty;
 }
-wstring age(Tick ms) const {
+
+wstring PanelView::age(Tick ms) const {
     double seconds = (s.asOf - ms) * .001;
     if (seconds < 60)
         return num(seconds, 1, tr(L" 秒", L" s"));
@@ -43,7 +54,8 @@ wstring age(Tick ms) const {
         return num(seconds / 60, 1, tr(L" 分", L" min"));
     return num(seconds / 3600, 2, tr(L" 时", L" h"));
 }
-void chart(int top) {
+
+void PanelView::chart(int top) {
     bool pair = paired();
     auto& hist = series();
     unsigned count = hist.count();
@@ -140,7 +152,8 @@ void chart(int top) {
         text(ui.paused ? tr(L"暂停时", L"Paused") : tr(L"现在", L"Now"), 244, foot, 63, 11, c.muted, right);
     }
 }
-void tablePage() {
+
+void PanelView::tablePage() {
     const auto& hist = series();
     int height = ui.height(prefs);
     bool aggregate = ui.range >= 5;
@@ -192,3 +205,4 @@ void tablePage() {
         button(Next, 226, y, 82, 26, tr(L"下一页", L"Next"));
     text(num(ui.tablePage + 1) + L" / " + num(pages), 111, y + 13.f, 100, 12, c.muted, center);
 }
+} // namespace trayloom

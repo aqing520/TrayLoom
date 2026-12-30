@@ -1,17 +1,24 @@
-void toggle(int id, int x, int y, int w, const wchar_t* title, bool enabled) {
+#include "panel_view.h"
+
+namespace trayloom {
+using namespace D2D1;
+
+void PanelView::toggle(int id, int x, int y, int w, const wchar_t* title, bool enabled) {
     control(id, x, y, w, 32);
     text(title, x + 6.f, y + 16.f, w - 46.f, 13, c.text);
     float start = float(x + w - 37);
     box(start, y + 7.f, 32, 18, 9, enabled ? c.blue : c.track);
     dc->FillEllipse(Ellipse(Point2F(start + (enabled ? 23 : 9), y + 16.f), 7, 7), ink(0xffffff));
 }
-void option(int id, int y, const wstring& title, const wstring& value) {
+
+void PanelView::option(int id, int y, const wstring& title, const wstring& value) {
     control(id, 11, y, 300, 32);
     text(title, 17, y + 16.f, 158, 13, c.text);
     text(value, 177, y + 16.f, 110, 13, c.text, right, true);
     text(L"\xe70d", 291, y + 16.f, 16, 10, c.muted, center, false, true);
 }
-void choices(int id, int y, const wchar_t* title, std::array<const wchar_t*, 3> labels, int selected) {
+
+void PanelView::choices(int id, int y, const wchar_t* title, std::array<const wchar_t*, 3> labels, int selected) {
     text(title, 17, y + 14.f, 78, 13, c.text);
     box(98, y - 2.f, 208, 32, 7, c.rule);
     for (int i = 0; i < 3; ++i) {
@@ -21,7 +28,8 @@ void choices(int id, int y, const wchar_t* title, std::array<const wchar_t*, 3> 
         button(id + i, x, y, 68, 28, labels[i], false, i == selected);
     }
 }
-void settings() {
+
+void PanelView::settings() {
     const wchar_t* tabs[] = {tr(L"模块", L"Modules"), tr(L"外观", L"Appearance"), tr(L"采集", L"Sampling"),
                              tr(L"提醒", L"Alerts")};
     for (int i = 0; i < 4; ++i) {
@@ -129,7 +137,8 @@ void settings() {
         note = ui.error;
     text(note, 10, ui.tab == 1 ? 430.f : 441.f, 302, 12, c.muted, center);
 }
-void dashboard(const std::array<History, Count>& history) {
+
+void PanelView::dashboard(const std::array<History, Count>& history) {
     int y = 48;
     for (int i : prefs.order)
         if (prefs.enabled(i)) {
@@ -176,3 +185,4 @@ void dashboard(const std::array<History, Count>& history) {
     text(tr(L"过去 1 分钟", L"Last minute"), 18, y + 30.f, 137, 12, c.muted);
     button(Pause, 211, y + 16, 94, 28, ui.paused ? tr(L"继续采样", L"Resume") : tr(L"暂停采样", L"Pause"), true);
 }
+} // namespace trayloom

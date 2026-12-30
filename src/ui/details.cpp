@@ -1,4 +1,10 @@
-void processes(int start) {
+#include "panel_view.h"
+#include <span>
+
+namespace trayloom {
+using namespace D2D1;
+
+void PanelView::processes(int start) {
     bool rates = m == Net && s.networkRank == NetworkRank::Rates;
     auto netTitle = rates ? tr(L"进程上下行 · 全机", L"Process traffic · All adapters")
                     : s.networkRank == NetworkRank::Connections
@@ -49,7 +55,8 @@ void processes(int start) {
              199, y, 106, 13, c.text, right, true);
     }
 }
-void processorDetails() {
+
+void PanelView::processorDetails() {
     const auto& topology = s.topology;
     bool mapped = topology.physical && topology.logical.size() == s.cores.size();
     bool hybrid = mapped && topology.hybrid();
@@ -114,7 +121,7 @@ void processorDetails() {
         percent(s.averages[0], 1) + L"   " + percent(s.averages[1], 1) + L"   " + percent(s.averages[2], 1), 430);
 }
 
-void gpuEngines() {
+void PanelView::gpuEngines() {
     const wchar_t* engineNames[] = {L"3D",
                                     tr(L"计算", L"Compute"),
                                     tr(L"复制", L"Copy"),
@@ -132,7 +139,8 @@ void gpuEngines() {
         text(percent(load, 1), x + 89, y, 48, 12, c.text, right, true);
     }
 }
-void ipField(const wchar_t* key, const wstring& value, float y, float width = 219) {
+
+void PanelView::ipField(const wchar_t* key, const wstring& value, float y, float width) {
     text(key, 17, y, 63, 12, c.muted);
     constexpr float x = 86;
     if (value.size() < 25 && width == 219) {
@@ -153,7 +161,8 @@ void ipField(const wchar_t* key, const wstring& value, float y, float width = 21
     layout->SetMaxWidth(width);
     dc->DrawTextLayout(Point2F(x, y - 12), layout.Get(), ink(c.text));
 }
-void networkDetails() {
+
+void PanelView::networkDetails() {
     auto& n = s.net;
     auto label = prefs.adapter ? tr(L"接口 ", L"Interface ") + num(prefs.adapter) : tr(L"自动汇总", L"All active");
     button(Device, 14, 261, 294, 26, label + L"  ·  " + (n.adapter.empty() ? tr(L"未连接", L"Offline") : n.adapter),
@@ -229,7 +238,8 @@ void networkDetails() {
     text(tr(L"高级信息", L"Advanced"), 222, footer + 12.5f, 69, 12, c.text, center);
     text(ui.showIPv6 ? L"\xe70d" : L"\xe70e", 291, footer + 12.5f, 16, 10, c.text, center, false, true);
 }
-void diskDetails() {
+
+void PanelView::diskDetails() {
     auto& d = s.disk;
     button(Device, 14, 261, 210, 26,
            (prefs.volume ? tr(L"卷读写  ", L"Volume I/O  ") : tr(L"全盘读写  /  容量  ", L"All I/O  /  Space  ")) +
@@ -249,7 +259,8 @@ void diskDetails() {
         391);
     row(tr(L"温度 / 磨损", L"Temp / wear"), degrees(d.temperature, prefs.fahrenheit) + L" / " + percent(d.wear), 412);
 }
-void batteryDetails() {
+
+void PanelView::batteryDetails() {
     auto& b = s.pack;
     row(tr(L"剩余 / 满充容量", L"Left / full"), num(b.charge / 1000, 1) + L" / " + num(b.full / 1000, 1, L" Wh"), 308);
     row(tr(L"设计容量", L"Design capacity"), num(b.design / 1000, 1, L" Wh"), 332);
@@ -268,7 +279,8 @@ void batteryDetails() {
         503);
     button(EnergySettings, 13, 530, 147, 25, tr(L"Windows 应用耗电  ›", L"App battery usage  ›"));
 }
-void sensors() {
+
+void PanelView::sensors() {
     auto& t = s.sensors;
     row(tr(L"风扇 0 / 1", L"Fan 0 / 1"), num(t.fan0) + L" / " + num(t.fan1, 0, L" RPM"), 307);
     row(tr(L"GPU 风扇", L"GPU fan"), num(s.gpuFan, 0, L" RPM"), 330);
@@ -289,7 +301,8 @@ void sensors() {
             button(More, 14, 474, 84, 25, num(first / 3 + 1) + L" / " + num((n + 2) / 3));
     }
 }
-void bluetooth() {
+
+void PanelView::bluetooth() {
     int n = int(s.devices.size());
     if (!n) {
         text(tr(L"Windows 未报告蓝牙设备", L"No Bluetooth devices reported"), 15, 335, 292, 14, c.text, center, true);
@@ -308,7 +321,8 @@ void bluetooth() {
     if (n > 5)
         button(More, 14, 432, 84, 25, num(first / 5 + 1) + L" / " + num((n + 4) / 5));
 }
-void detailPage() {
+
+void PanelView::detailPage() {
     overview();
     if (m == CPU)
         text(s.cpuName, 14, 160, 294, 11, c.muted, center);
@@ -372,3 +386,4 @@ void detailPage() {
         processes(h - 47 - prefs.rows * 22);
     button(Table, m == Battery ? 188 : 104, h - 32, 114, 25, tr(L"采样数据  ›", L"Samples  ›"));
 }
+} // namespace trayloom
