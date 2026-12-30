@@ -9,10 +9,12 @@
 #include "platform/taskbar.h"
 #include "platform/logon_task.h"
 #include "platform/paths.h"
+#include "platform/update.h"
 #include "ui/selection.h"
 #include "ui/strip.h"
 #include <trayloom/format.h>
 #include <cstdio>
+#include <winrt/base.h>
 using namespace trayloom;
 #define CHECK(x)                                                                                                       \
     do {                                                                                                               \
@@ -78,6 +80,56 @@ int testStartup() {
             puts("SKIP: Task Scheduler unavailable");
     }
     CoUninitialize();
+    return 0;
+}
+
+int testUpdates() {
+    using namespace update;
+    CHECK(newer(L"v0.10.0", L"0.9.99", true));
+    CHECK(newer(L"v1.0.0", L"0.99.99", true));
+    CHECK(!newer(L"v0.2.4", L"0.3.0", false));
+    CHECK(!newer(L"v0.3.0", L"0.3.0", true));
+    CHECK(newer(L"v0.3.0", L"0.3.0", false));
+    for (auto tag :
+         {L"", L"1.2.3", L"v1.2", L"v1.2.3.4", L"v1.02.3", L"v1..3", L"v1.2.3-preview", L"v65536.0.0", L"v1.2.3/other"})
+        CHECK(!newer(tag, L"0.3.0", false));
+
+    constexpr auto digest = L"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    CHECK(verified("abc", digest));
+    CHECK(!verified("abd", digest));
+    CHECK(!verified("", digest));
+    CHECK(!verified("abc", L"sha256:ba78"));
+
+    const std::string json =
+        R"({"tag_name":"v99.0.1","draft":false,"prerelease":false,"assets":[{"name":"SHA256SUMS.txt"},)"
+        R"({"name":"TrayLoom-v99.0.1-windows-x64.exe","size":3,)"
+        R"("digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]})";
+    auto result = parse(json);
+    CHECK(result.status == Status::Available && result.tag == L"v99.0.1");
+    CHECK(result.size == 3 && result.digest == digest && result.bytes.empty());
+    CHECK(parse(R"({"tag_name":"v0.0.0","draft":false,"prerelease":false})").status == Status::Current);
+    CHECK(parse("invalid").status == Status::Invalid);
+    CHECK(parse("{}").status == Status::Invalid);
+    auto rejects = [&](std::string_view key, std::string_view value) {
+        auto changed = json;
+        changed.replace(changed.find(key), key.size(), value);
+        return parse(changed).status == Status::Invalid;
+    };
+    CHECK(rejects("draft\":false", "draft\":true"));
+    CHECK(rejects("prerelease\":false", "prerelease\":true"));
+    CHECK(rejects("windows-x64.exe", "windows-arm64.exe"));
+    CHECK(rejects("size\":3", "size\":0"));
+    CHECK(rejects("size\":3", "size\":3.5"));
+    CHECK(rejects("size\":3", "size\":16777217"));
+    CHECK(rejects("digest", "missing"));
+    CHECK(rejects("sha256:b", "sha256:z"));
+
+    // The preflight must reject inconsistent payloads before any file is opened.
+    result.status = Status::Ready;
+    result.bytes = "ab";
+    CHECK(install(result) == Status::Invalid);
+    result.bytes = "abd";
+    CHECK(install(result) == Status::Invalid);
     return 0;
 }
 
@@ -459,10 +511,15 @@ int testPlacement() {
 } // namespace
 
 int main() {
-    if (testStartup() || testConfig() || testPreferenceActions() || testDetails() || testSelections() || testLayout() ||
-        testHistory() || testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() || testPlacement())
+    winrt::init_apartment();
+    int updateResult = testUpdates();
+    winrt::uninit_apartment();
+    if (updateResult || testStartup() || testConfig() || testPreferenceActions() || testDetails() || testSelections() ||
+        testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() ||
+        testPlacement())
         return 1;
-    puts("PASS: logon task policy, settings migration, preference actions, 255 masks, widget modes, units, deltas, 24h "
+    puts("PASS: update policy and integrity, logon task policy, settings migration, preference actions, 255 masks, "
+         "widget modes, units, deltas, 24h "
          "history, detail "
          "cache, IP expiry, dual-stack network "
          "alerts, battery and left placement");

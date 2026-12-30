@@ -6,6 +6,7 @@
 #include "ui/selection.h"
 #include "ui/strip.h"
 #include <shellapi.h>
+#include "platform/update.h"
 
 namespace trayloom {
 inline constexpr UINT trayEvent = WM_APP + 2;
@@ -34,6 +35,10 @@ class Application {
     PanelState ui;
     const Selection* activeOptions = nullptr;
     bool menuShaped = false;
+    update::Result release;
+    std::future<update::Result> pendingUpdate;
+    void beginUpdate();
+    void pollUpdate();
     Worker worker;
     Alerts alerts;
     bool paused = false, hotkeyError = false;

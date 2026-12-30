@@ -19,7 +19,7 @@ Run these commands in PowerShell from the repository root.
 .\bin\TrayLoom.exe
 ```
 
-The 0.3.0 development build runs as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. Portable copies save settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
+TrayLoom runs as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. Portable copies save settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
 
 ## Using TrayLoom
 
@@ -42,10 +42,19 @@ Each of the eight modules keeps its latest detail view in memory. When you reope
 | Appearance | Follow the system theme or select light or dark. Configure floating mode, overview behavior, separators, spacing, temperature units, full-battery visibility, hotkeys, and launch at sign-in. The transparent strip follows the taskbar theme. Your theme choice applies to panels and the floating strip. |
 | Sampling | Choose a default interval of 1, 2, or 5 seconds. Individual modules can use 1, 2, 5, 10, 15, 30, or 60 seconds. Sensors have a 2-second minimum and Bluetooth a 15-second minimum. Configure temperatures, logical processors, rankings, network units and direction order, optional network checks, and history storage. |
 | Alerts | Set thresholds for CPU, GPU, memory, volume usage, temperatures, and battery levels. You can also monitor network changes and low Bluetooth batteries. Alerts are off by default and apply only to enabled modules. |
+| About | View the installed version, author and license. Check for stable releases and install an update. |
 
 Threshold alerts require at least 10 seconds above or below the limit. The reading must recover before another alert can fire, and each alert type has a five-minute cooldown. Windows Do Not Disturb can suppress notifications.
 
 Global hotkeys are off by default. When enabled, **Ctrl+Alt+0** opens the overview. **Ctrl+Alt+1** through **Ctrl+Alt+8** open CPU, GPU, memory, network, disk, battery, sensors, and Bluetooth in that order, regardless of strip order.
+
+### Updates
+
+Choose **Settings → About → Check for updates** to contact GitHub. TrayLoom skips previews and older versions. **Update and restart** downloads the x64 executable and verifies its size, GitHub SHA-256 digest, product name and version. The project distributes unsigned binaries. The digest checks integrity and relies on the GitHub release account.
+
+Update a portable copy as a regular user in a writable directory. Protected installations require an administrator running the protected copy. The updater keeps a versioned `.bak` beside the executable and attempts to restore it if the new executable fails to launch. Settings, history and sign-in paths stay in place. Versions without the About tab require a manual first upgrade.
+
+Release builds use `.\build.ps1 -Package`. Default source builds show `-dev` and can upgrade to the stable release of the same version.
 
 ### Optional administrator startup
 

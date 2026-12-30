@@ -268,6 +268,9 @@ try {
     Click $panel 37 70
     Click $panel 297 19
     CaptureWindow $panel settings
+    Click $panel 283 56
+    CaptureWindow $panel about
+    Click $panel 44 56
     Click $panel 40 281
     if ($mask -eq 15) { Click $panel 40 319 }
     SelectOption $panel 120 122 1
@@ -287,7 +290,7 @@ try {
     Click $panel 44 187
     Click $panel 44 226
     CaptureWindow $panel light-settings
-    Click $panel 194 56
+    Click $panel 170 56
     Click $panel 201 102
     Click $panel 54 274
     SelectOption $panel 240 406 -1
@@ -296,8 +299,10 @@ try {
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Region lookup was not selected' }
     SelectOption $panel 240 406 0
     CaptureWindow $panel sampling
-    Click $panel 270 56
+    Click $panel 236 56
     CaptureWindow $panel alerts
+    Click $panel 283 56
+    CaptureWindow $panel english-about
     Click $panel 52 56
     CaptureWindow $panel widgets
     CaptureWindow $bar expanded
@@ -347,7 +352,7 @@ try {
     if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-481) -gt 2) { throw 'Zero rows was ignored' }
     Send $bar 0x111 101
     $panel=Window Panel
-    Click $panel 194 56
+    Click $panel 170 56
     Click $panel 94 471
     Start-Sleep -Milliseconds 1300
     StopApp
@@ -355,7 +360,7 @@ try {
     Launch
     Send $bar 0x111 101
     $panel=Window Panel
-    Click $panel 194 56
+    Click $panel 170 56
     Click $panel 94 471
     StopApp
     if ((Get-Item $histFile).Length -ne 8) { throw 'Disabling did not clear local history' }

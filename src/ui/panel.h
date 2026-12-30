@@ -1,5 +1,6 @@
 #pragma once
 #include "action.h"
+#include "platform/update.h"
 #include "platform/startup.h"
 #include <trayloom/model.h>
 #include <bit>
@@ -45,6 +46,8 @@ struct PanelState {
     Module page = Closed;
     int tab = 0, range = 0, more = 0;
     startup::State logon;
+    update::Status updateStatus = update::Status::Idle;
+    wstring latest;
     bool alternate = false, hotkeyError = false, paused = false;
     wstring error;
     bool compactNet = false, cached = false, pinned = false, table = false, saved = true, showIPv6 = false;

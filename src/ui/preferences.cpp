@@ -1,4 +1,5 @@
 #include "panel_view.h"
+#include "version.h"
 
 namespace trayloom {
 using namespace D2D1;
@@ -29,13 +30,71 @@ void PanelView::choices(int id, int y, const wchar_t* title, std::array<const wc
     }
 }
 
+void PanelView::about() {
+    using update::Status;
+    text(L"TrayLoom", 11, 113, 300, 24, c.text, center, true);
+    text(wstring(L"v") + update::label + L"   ·   Windows x64", 11, 144, 300, 13, c.muted, center);
+    section(tr(L"软件更新", L"Updates"), 184);
+    row(tr(L"最新正式版", L"Latest stable"), ui.latest.empty() ? L"—" : ui.latest, 217);
+    const wchar_t* message = nullptr;
+    switch (ui.updateStatus) {
+        case Status::Idle:
+            message = tr(L"点击下方按钮查询 GitHub 正式版", L"Check GitHub for a stable release.");
+            break;
+        case Status::Checking:
+            message = tr(L"正在检查更新…", L"Checking for updates…");
+            break;
+        case Status::Current:
+            message = tr(L"暂无更高版本的正式版", L"No newer stable release available.");
+            break;
+        case Status::Available:
+            message = tr(L"发现新版本，更新后会自动重启 TrayLoom", L"TrayLoom will restart after the update.");
+            break;
+        case Status::Downloading:
+            message = tr(L"正在下载并校验更新…", L"Downloading and verifying…");
+            break;
+        case Status::Ready:
+            message = tr(L"正在重启 TrayLoom…", L"Restarting TrayLoom…");
+            break;
+        case Status::Network:
+            message = tr(L"无法获取更新，请检查网络后重试", L"Check your connection and try again.");
+            break;
+        case Status::Invalid:
+            message = tr(L"版本或文件校验失败，已取消更新", L"Verification failed. Update canceled.");
+            break;
+        case Status::Permission:
+            message = tr(L"无法更新，请检查目录和运行权限", L"Check folder and app permissions.");
+            break;
+        case Status::Failed:
+            message = tr(L"更新失败，请检查文件占用或备份冲突", L"Check for locked files or an existing backup.");
+            break;
+        case Status::Recovery:
+            message = tr(L"恢复失败，请从程序目录的 .bak 文件还原", L"Restore the .bak file in the app folder.");
+            break;
+    }
+    if (message)
+        text(message, 11, 250, 300, 12, c.muted, center);
+    if (ui.updateStatus == Status::Available)
+        button(InstallUpdate, 70, 310, 182, 34, tr(L"更新并重启", L"Update and restart"), true, true);
+    else if (ui.updateStatus != Status::Checking && ui.updateStatus != Status::Downloading &&
+             ui.updateStatus != Status::Ready && ui.updateStatus != Status::Recovery)
+        button(CheckUpdate, 70, 274, 182, 34, tr(L"检查更新", L"Check for updates"), true, true);
+    section(tr(L"项目信息", L"Project"), 359);
+    row(tr(L"作者", L"Author"), L"Ziyang Wang", 381);
+    row(tr(L"开源许可", L"License"), L"MIT", 413);
+}
+
 void PanelView::settings() {
     const wchar_t* tabs[] = {tr(L"模块", L"Modules"), tr(L"外观", L"Appearance"), tr(L"采集", L"Sampling"),
-                             tr(L"提醒", L"Alerts")};
-    for (int i = 0; i < 4; ++i) {
-        button(Tab + i, 13 + i * 74, 41, 74, 30, tabs[i], false, i == ui.tab);
+                             tr(L"提醒", L"Alerts"), tr(L"关于", L"About")};
+    constexpr int widths[] = {60, 78, 66, 46, 46};
+    int tabX = 13;
+    for (int i = 0; i < 5; ++i) {
+        int w = prefs.english ? widths[i] : 59;
+        button(Tab + i, tabX, 41, w, 30, tabs[i], false, i == ui.tab);
         if (ui.tab == i)
-            box(29.f + i * 74, 69, 42, 2, 1, c.blue);
+            box(tabX + w / 2.f - 17, 69, 34, 2, 1, c.blue);
+        tabX += w;
     }
     line(14, 72, 308, 72, c.rule);
     wstring note;
@@ -128,7 +187,7 @@ void PanelView::settings() {
             note = tr(L"历史文件无法读写，请检查目录权限", L"Cannot access history. Check folder permissions.");
         else if (ui.hover == SaveMinutes || ui.focus == SaveMinutes)
             note = tr(L"仅存分钟统计，关闭时清空本地历史文件", L"Minute stats only. Turning off clears history.");
-    } else {
+    } else if (ui.tab == 3) {
         const wchar_t* titles[] = {
             tr(L"CPU 占用 ≥", L"CPU usage ≥"),        tr(L"GPU 占用 ≥", L"GPU usage ≥"),
             tr(L"内存占用 ≥", L"Memory usage ≥"),     tr(L"网络连接变化", L"Connection changes"),
@@ -147,6 +206,9 @@ void PanelView::settings() {
         note = tr(L"仅提醒已启用的模块，条件需持续 10 秒", L"Enabled modules only · 10 s threshold");
         text(tr(L"恢复后可再次提醒，同类间隔至少 5 分钟", L"Resets after recovery · 5 min cooldown"), 11, 469, 300, 12,
              c.muted, center);
+    } else {
+        about();
+        note = L"github.com/aqing520/TrayLoom";
     }
     if (!ui.saved)
         note = tr(L"无法写入配置，更改仅本次有效", L"Could not save. Changes apply this session only.");

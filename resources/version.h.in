@@ -1,0 +1,6 @@
+#pragma once
+namespace trayloom::update {
+inline constexpr wchar_t version[] = L"@PROJECT_VERSION@";
+inline constexpr wchar_t label[] = L"@BUILD_LABEL@";
+#cmakedefine01 TRAYLOOM_STABLE
+}

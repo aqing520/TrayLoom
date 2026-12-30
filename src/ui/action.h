@@ -42,6 +42,8 @@ enum Action {
     EnergySettings,
     SaveMinutes,
     Advanced,
+    CheckUpdate,
+    InstallUpdate,
     ThemeChoice = 50,
     Interval = 53,
     Tab = 60,

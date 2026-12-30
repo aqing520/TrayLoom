@@ -41,6 +41,7 @@ struct PanelView : Painter {
     void toggle(int id, int x, int y, int w, const wchar_t* title, bool enabled);
     void option(int id, int y, const wstring& title, const wstring& value);
     void choices(int id, int y, const wchar_t* title, std::array<const wchar_t*, 3> labels, int selected);
+    void about();
     void settings();
     void dashboard(const std::array<History, Count>& history);
 };

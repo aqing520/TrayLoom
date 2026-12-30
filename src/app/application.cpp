@@ -1,6 +1,44 @@
 #include "application.h"
 
 namespace trayloom {
+void Application::beginUpdate() {
+    using update::Status;
+    if (pendingUpdate.valid())
+        return;
+    if (release.status == Status::Available)
+        release.status = Status::Downloading;
+    else
+        release = {Status::Checking};
+    try {
+        pendingUpdate = std::async(std::launch::async, update::fetch, release);
+    } catch (...) {
+        release = {Status::Failed};
+    }
+}
+
+void Application::pollUpdate() {
+    using update::Status;
+    if (pendingUpdate.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    try {
+        release = pendingUpdate.get();
+        if (release.status == Status::Ready) {
+            auto result = update::install(release);
+            if (result == Status::Ready) {
+                DestroyWindow(bar);
+                return;
+            }
+            release = {result};
+        }
+    } catch (...) {
+        release = {Status::Failed};
+    }
+    ui.updateStatus = release.status;
+    ui.latest = release.tag;
+    if (fly)
+        InvalidateRect(fly, nullptr, FALSE);
+}
+
 bool Application::systemDark() {
     DWORD light = 0, cb = sizeof(light);
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",

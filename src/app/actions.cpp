@@ -91,11 +91,18 @@ void Application::action(int id) {
         auto path = s.disk.drive.substr(0, 1) + L":\\";
         ShellExecuteW(fly, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
-    if (id >= Tab && id < Tab + 4) {
+    if (id >= Tab && id < Tab + 5) {
         ui.tab = id - Tab;
         ui.focus = None;
         ui.hover = None;
         ui.error.clear();
+    }
+    if (id == Tab + 4 || id == CheckUpdate || id == InstallUpdate) {
+        if ((id == CheckUpdate && release.status != update::Status::Available) ||
+            (id == InstallUpdate && release.status == update::Status::Available))
+            beginUpdate();
+        ui.updateStatus = release.status;
+        ui.latest = release.tag;
     }
     if (id == Tab + 1)
         ui.logon = startup::inspect();

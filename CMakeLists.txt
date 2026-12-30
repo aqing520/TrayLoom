@@ -49,6 +49,9 @@ add_library(trayloom_runtime STATIC
     src/monitors/network_rank.h
     src/monitors/ranking.h
     src/monitors/topology.h
+    src/platform/update.cpp
+    src/platform/update.h
+    src/platform/install.cpp
     src/platform/logon_task.cpp
     src/platform/logon_task.h
     src/platform/paths.cpp
@@ -82,6 +85,13 @@ target_compile_options(trayloom_runtime PUBLIC
     "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>"
 )
 
+option(TRAYLOOM_STABLE "Identify this build as a stable release" OFF)
+set(BUILD_LABEL "${PROJECT_VERSION}")
+if(NOT TRAYLOOM_STABLE)
+    string(APPEND BUILD_LABEL "-dev")
+endif()
+configure_file(resources/version.h.in generated/version.h @ONLY)
+target_include_directories(trayloom_runtime PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 configure_file(resources/trayloom.rc.in trayloom.rc @ONLY)
 add_executable(TrayLoom WIN32
     src/main.cpp
@@ -96,7 +106,7 @@ target_link_libraries(TrayLoom PRIVATE trayloom_runtime)
 target_link_libraries(trayloom_runtime PRIVATE
     user32 gdi32 shell32 advapi32 ole32 oleaut32 uuid wbemuuid
     iphlpapi ws2_32 wlanapi winhttp setupapi ntdll powrprof pdh
-    dwmapi d2d1 dwrite delayimp onecore taskschd
+    dwmapi d2d1 dwrite delayimp onecore taskschd windowsapp bcrypt version
 )
 # Keep infrequently used providers out of the idle working set.
 target_link_options(TrayLoom PRIVATE

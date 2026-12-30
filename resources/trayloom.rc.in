@@ -14,8 +14,8 @@ BEGIN
    VALUE "ProductName", "TrayLoom"
    VALUE "InternalName", "TrayLoom"
    VALUE "OriginalFilename", "TrayLoom.exe"
-   VALUE "FileVersion", "@PROJECT_VERSION@"
-   VALUE "ProductVersion", "@PROJECT_VERSION@"
+   VALUE "FileVersion", "@BUILD_LABEL@"
+   VALUE "ProductVersion", "@BUILD_LABEL@"
   END
  END
  BLOCK "VarFileInfo"
