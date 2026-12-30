@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TrayLoom VERSION 0.2.4 LANGUAGES CXX)
+project(TrayLoom VERSION 0.2.5 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "TrayLoom requires a 64-bit Windows MSVC toolchain.")

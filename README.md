@@ -19,7 +19,7 @@ Run these commands in PowerShell from the repository root.
 .\bin\TrayLoom.exe
 ```
 
-Version 0.2.4 ships as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. TrayLoom saves settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
+Version 0.2.5 ships as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. TrayLoom saves settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
 
 ## Using TrayLoom
 
