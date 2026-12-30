@@ -64,6 +64,8 @@ struct App {
     Taskbar task;
     Panel panel;
     PanelState ui;
+    const Selection* activeOptions = nullptr;
+    bool menuShaped = false;
     Worker worker;
     Alerts alerts;
     bool paused = false, hotkeyError = false;
@@ -259,6 +261,18 @@ struct App {
             drawBar();
         request();
     }
+    void shapeMenu(HWND popup) const {
+        // The native menu frame can stay white even with a dark owner-drawn client.
+        RECT bounds{}, client{};
+        POINT origin{};
+        if (GetWindowThreadProcessId(popup, nullptr) != GetCurrentThreadId() || !GetWindowRect(popup, &bounds) ||
+            !GetClientRect(popup, &client) || !ClientToScreen(popup, &origin))
+            return;
+        int x = origin.x - bounds.left, y = origin.y - bounds.top;
+        HRGN shape = CreateRoundRectRgn(x, y, x + client.right + 1, y + client.bottom + 1, px(14), px(14));
+        if (shape && !SetWindowRgn(popup, shape, TRUE))
+            DeleteObject(shape);
+    }
     int choose(int id, Selection options) {
         auto it = std::find_if(ui.controls.begin(), ui.controls.end(), [id](auto& c) { return c.action == id; });
         if (it == ui.controls.end() || menuOpen)
@@ -271,23 +285,38 @@ struct App {
         HMENU popup = CreatePopupMenu();
         if (!popup)
             return -1;
+        const auto bg = Theme(dark()).popup;
+        HBRUSH background = CreateSolidBrush(RGB(bg >> 16, bg >> 8, bg));
+        MENUINFO info{sizeof(info)};
+        info.fMask = MIM_BACKGROUND;
+        info.hbrBack = background;
+        if (background)
+            SetMenuInfo(popup, &info);
+        // Keep the native item strings available to accessibility clients.
         UINT command = 0;
         for (auto& [value, label] : options.items) {
-            // Device names can contain menu mnemonic and shortcut characters.
-            wstring escaped;
-            for (auto ch : label) {
-                if (ch == L'&')
-                    escaped += ch;
-                escaped += ch < L' ' ? L' ' : ch;
-            }
-            AppendMenuW(popup, MF_STRING | (value == options.current ? MF_CHECKED : 0), ++command, escaped.c_str());
+            for (auto& ch : label)
+                if (ch < L' ')
+                    ch = L' ';
+            MENUITEMINFOW item{sizeof(item)};
+            item.fMask = MIIM_ID | MIIM_FTYPE | MIIM_STRING | MIIM_STATE;
+            item.fType = MFT_OWNERDRAW;
+            item.fState = value == options.current ? MFS_CHECKED : MFS_UNCHECKED;
+            item.wID = ++command;
+            item.dwTypeData = label.data();
+            InsertMenuItemW(popup, command - 1, TRUE, &item);
         }
+        activeOptions = &options;
+        menuShaped = false;
         auto original = fly;
         auto generation = visit;
         menuOpen = true;
         UINT result = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY, x, y, 0, fly, nullptr);
         menuOpen = false;
+        activeOptions = nullptr;
         DestroyMenu(popup);
+        if (background)
+            DeleteObject(background);
         if (!result || result > options.items.size() || original != fly || generation != visit)
             return -1;
         int value = options.items[result - 1].first;
@@ -548,6 +577,29 @@ struct App {
             return 0;
         }
         switch (msg) {
+            case WM_ENTERIDLE:
+                if (hwnd == fly && activeOptions && wp == MSGF_MENU && lp && !menuShaped) {
+                    menuShaped = true;
+                    shapeMenu(HWND(lp));
+                }
+                break;
+            case WM_MEASUREITEM: {
+                auto& item = *reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+                if (hwnd == fly && activeOptions && item.CtlType == ODT_MENU && item.itemID &&
+                    item.itemID <= activeOptions->items.size()) {
+                    panel.measureOption(item, activeOptions->items[item.itemID - 1].second, dpi);
+                    return TRUE;
+                }
+                break;
+            }
+            case WM_DRAWITEM: {
+                auto& item = *reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+                if (hwnd == fly && activeOptions && item.CtlType == ODT_MENU && item.itemID &&
+                    item.itemID <= activeOptions->items.size())
+                    return panel.drawOption(item, activeOptions->items[item.itemID - 1].second, dpi, dark(),
+                                            item.itemID == activeOptions->items.size());
+                break;
+            }
             case WM_ERASEBKGND:
                 return 1;
             case WM_PAINT: {

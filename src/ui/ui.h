@@ -36,10 +36,11 @@ inline const wchar_t* formatName(int i, int style, bool english) {
                                                          : labels[style];
 }
 struct Theme {
-    unsigned bg, text, muted, rule, track, blue, orange, selected;
+    unsigned bg, popup, text, muted, rule, track, blue, orange, selected;
     explicit Theme(bool dark) {
         if (dark) {
             bg = 0x262628;
+            popup = 0x303033;
             text = 0xf6f6f8;
             muted = 0xb3b3bb;
             rule = 0x424246;
@@ -49,6 +50,7 @@ struct Theme {
             selected = 0x404044;
         } else {
             bg = 0xfafafa;
+            popup = 0xffffff;
             text = 0x19191c;
             muted = 0x63636b;
             rule = 0xe1e1e6;
@@ -195,6 +197,8 @@ struct Panel {
     struct Resources;
     std::shared_ptr<Resources> resources;
     void release();
+    void measureOption(MEASUREITEMSTRUCT& item, const wstring& label, int dpi);
+    bool drawOption(const DRAWITEMSTRUCT& item, const wstring& label, int dpi, bool dark, bool last);
     void draw(HWND hwnd, HDC dc, PanelState& state, Prefs prefs, const Snapshot& s, const DetailCache& cache,
               unsigned visit, bool dark);
 };

@@ -91,15 +91,10 @@ namespace {
 constexpr auto left = DWRITE_TEXT_ALIGNMENT_LEADING, center = DWRITE_TEXT_ALIGNMENT_CENTER,
                right = DWRITE_TEXT_ALIGNMENT_TRAILING;
 constexpr float pi = 3.14159265f;
-struct View {
+struct Painter {
     Panel::Resources& res;
-    PanelState& ui;
-    const Frame& s;
-    Prefs prefs;
     Theme c;
-    Module m;
     ID2D1DCRenderTarget* dc;
-    const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return prefs.tr(zh, en); }
     ID2D1SolidColorBrush* ink(unsigned rgb, float alpha = 1) {
         res.brush->SetColor(ColorF(rgb, alpha));
         return res.brush.Get();
@@ -119,6 +114,13 @@ struct View {
     void box(float x, float y, float w, float h, float radius, unsigned color, float opacity = 1) {
         dc->FillRoundedRectangle(RoundedRect(RectF(x, y, x + w, y + h), radius, radius), ink(color, opacity));
     }
+};
+struct View : Painter {
+    PanelState& ui;
+    const Frame& s;
+    Prefs prefs;
+    Module m;
+    const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return prefs.tr(zh, en); }
     void section(const wstring& title, float y, float half = 38) {
         line(14, y, 161 - half, y, c.rule);
         line(161 + half, y, 308, y, c.rule);
@@ -269,6 +271,39 @@ struct View {
 #include "preferences.inl"
 };
 } // namespace
+void Panel::measureOption(MEASUREITEMSTRUCT& item, const wstring& label, int dpi) {
+    int width = 120;
+    auto font = resources ? resources->font(13, true, false) : nullptr;
+    ComPtr<IDWriteTextLayout> layout;
+    DWRITE_TEXT_METRICS metrics{};
+    if (font &&
+        SUCCEEDED(resources->writer->CreateTextLayout(label.data(), UINT32(label.size()), font, 1024, 32, &layout)) &&
+        SUCCEEDED(layout->GetMetrics(&metrics)))
+        width = std::clamp(int(std::ceil(metrics.width)) + 48, 120, 360);
+    item.itemWidth = MulDiv(width, dpi, 96);
+    item.itemHeight = MulDiv(32, dpi, 96);
+}
+bool Panel::drawOption(const DRAWITEMSTRUCT& item, const wstring& label, int dpi, bool dark, bool last) {
+    if (!resources || FAILED(resources->target->BindDC(item.hDC, &item.rcItem)))
+        return false;
+    Painter painter{*resources, Theme(dark), resources->target.Get()};
+    const auto& colors = painter.c;
+    auto dc = painter.dc;
+    dc->SetDpi(float(dpi), float(dpi));
+    dc->BeginDraw();
+    dc->Clear(ColorF(colors.popup));
+    auto size = dc->GetSize();
+    // Each drawing surface is clipped to one row. Continue the outline across rows.
+    auto outline = RectF(.5f, item.itemID == 1 ? .5f : -8.f, size.width - .5f, size.height + (last ? -.5f : 8.f));
+    dc->DrawRoundedRectangle(RoundedRect(outline, 7, 7), painter.ink(colors.track));
+    bool checked = (item.itemState & ODS_CHECKED) != 0;
+    if (item.itemState & ODS_SELECTED)
+        painter.box(4, 2, size.width - 8, size.height - 4, 5, colors.selected);
+    if (checked)
+        painter.text(L"\xe73e", 8, size.height / 2, 18, 12, colors.blue, center, false, true);
+    painter.text(label, 32, size.height / 2, size.width - 44, 13, colors.text, left, checked);
+    return SUCCEEDED(dc->EndDraw());
+}
 void Panel::release() {
     resources.reset();
     __FUnloadDelayLoadedDLL2("d2d1.dll");
@@ -294,7 +329,7 @@ void Panel::draw(HWND hwnd, HDC dc, PanelState& state, Prefs prefs, const Snapsh
     auto saved = cache.get(state.page);
     state.cached = saved && (s.view != state.page || s.visit != visit || s.paused);
     const Frame& frame = cache.display(state.page, prefs, s);
-    View view{r, state, frame, prefs, Theme(dark), state.page, r.target.Get()};
+    View view{{r, Theme(dark), r.target.Get()}, state, frame, prefs, state.page};
     r.target->Clear(ColorF(view.c.bg));
     state.controls.clear();
     view.header();
