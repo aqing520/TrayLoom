@@ -1,6 +1,7 @@
 #include "app/preference_actions.h"
 #include "core/alerts.h"
 #include "core/archive.h"
+#include "core/config.h"
 #include "monitors/network.h"
 #include "monitors/network_rank.h"
 #include "monitors/topology.h"
@@ -16,6 +17,30 @@ using namespace trayloom;
         }                                                                                                              \
     } while (0)
 namespace {
+int testConfig() {
+    wchar_t folder[MAX_PATH]{}, filename[MAX_PATH]{};
+    CHECK(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"tlc", 0, filename));
+    Config config(filename);
+    constexpr wchar_t legacy[] = L"Modules=0\0Charts=1\0Position0=99\0PublicIp=42\0Interval=9\0";
+    CHECK(WritePrivateProfileSectionW(L"TrayLoom", legacy, filename));
+    auto p = config.load();
+    CHECK(p.mask == 15 && p.seconds == 1 && p.publicIp == IpOff);
+    CHECK(p.format[CPU] == Graphic && p.format[GPU] == Graphic && p.order == Prefs{}.order);
+    p.english = p.merge = p.archive = p.reverse = true;
+    p.graphics = 2;
+    p.volume = 4;
+    p.adapter = 17;
+    p.publicIp = IpRegion;
+    p.rows = 8;
+    p.intervals[Net] = 10;
+    p.alerts[CPU] = 80;
+    std::swap(p.order[0], p.order[3]);
+    CHECK(config.save(p));
+    CHECK(config.load() == p);
+    CHECK(DeleteFileW(filename));
+    return 0;
+}
+
 int testPreferenceActions() {
     Prefs p;
     applyPreference(p, GPU, Device, 2);
@@ -370,7 +395,7 @@ int testPlacement() {
 } // namespace
 
 int main() {
-    if (testPreferenceActions() || testDetails() || testSelections() || testLayout() || testHistory() ||
+    if (testConfig() || testPreferenceActions() || testDetails() || testSelections() || testLayout() || testHistory() ||
         testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() || testPlacement())
         return 1;
     puts("PASS: 255 masks, widget modes, units, deltas, 24h history, detail cache, IP expiry, dual-stack network "
