@@ -54,7 +54,7 @@ Switching GPUs, volumes, or network adapters resets the corresponding chart. Bot
 
 By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` beside the executable every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
 
-The history file is unencrypted. **Share only the executable** when sending the app to someone else.
+The history file is unencrypted. When sharing TrayLoom, include the executable and the [license](LICENSE). Leave out your settings and history files.
 
 Both active network checks are off by default. Each requires a separate opt-in and runs only while network details are open.
 
@@ -121,3 +121,9 @@ C++ files use UTF-8 and four-space indentation. With clang-format on your PATH, 
 $files = (Get-ChildItem include,src,tests -Recurse -File | Where-Object Extension -in '.cpp','.h','.inl').FullName
 clang-format --dry-run --Werror $files
 ```
+
+## License
+
+TrayLoom is available under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Ziyang Wang
