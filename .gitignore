@@ -1,0 +1,18 @@
+# Local builds and per-user data
+/bin/
+/build/
+/out/
+/cmake-build-*/
+/CMakeUserPresets.json
+*.exe
+*.ini
+*.history
+
+# MSVC and editor state
+.vs/
+*.user
+*.obj
+*.pdb
+*.res
+*.ilk
+*.log

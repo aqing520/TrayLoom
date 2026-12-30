@@ -1,0 +1,261 @@
+#include "core/alerts.h"
+#include "core/archive.h"
+#include "monitors/network.h"
+#include "ui/ui.h"
+#include <cstdio>
+using namespace trayloom;
+#define CHECK(x)                                                                                                       \
+    do {                                                                                                               \
+        if (!(x)) {                                                                                                    \
+            std::printf("FAIL: %s line %d\n", #x, __LINE__);                                                           \
+            return 1;                                                                                                  \
+        }                                                                                                              \
+    } while (0)
+namespace {
+int testLayout() {
+    Prefs p;
+    PanelState panel;
+    panel.page = Net;
+    CHECK(!panel.showIPv6 && panel.height(p) == 628);
+    panel.showIPv6 = true;
+    CHECK(panel.height(p) == 694);
+    panel.table = true;
+    CHECK(panel.height(p) == 694);
+    panel.compactNet = true;
+    CHECK(panel.height(p) == 650);
+    for (int rows : {0, 3, 5, 8}) {
+        p.rows = rows;
+        CHECK(panelHeight(Net, p) == 628 && panelHeight(Net, p, true) == 694);
+        CHECK(!hasRanking(Net) && hasRanking(Disk));
+    }
+    p.rows = 5;
+    panel.page = GPU;
+    CHECK(panel.height(p) == panelHeight(GPU, p));
+    CHECK(Layout(p).width == 225 && Layout(p).left[Net] == 147);
+    p.cpuTemp = p.gpuTemp = false;
+    CHECK(Layout(p).width == 225 && !validStyle(CPU, Extra));
+    CHECK(wstring(p.name(Net)) == L"网络");
+    p.english = true;
+    CHECK(wstring(p.name(Net)) == L"Network" && single(Snapshot{}, Bluetooth, p) == L"0");
+    p.mask = 1;
+    p.toggle(0);
+    CHECK(p.mask == 1);
+    for (int mask = 1; mask < (1 << Count); mask++)
+        for (int style = 0; style < FormatCount; ++style) {
+            p.mask = mask;
+            p.format.fill(style);
+            std::reverse(p.order.begin(), p.order.end());
+            Layout layout(p);
+            CHECK(layout.hit(-1) == Closed && layout.hit(layout.width) == Closed);
+            for (int x = 0; x < layout.width; x++)
+                CHECK(layout.hit(x) < Count && p.enabled(layout.hit(x)));
+            for (int i = 0; i < Count; i++)
+                if (p.enabled(i))
+                    CHECK(layout.hit(layout.left[i]) == i && layout.hit(layout.right[i] - 1) == i);
+        }
+    CHECK(speed(162).value == L"162" && speed(162).unit == L"B/s");
+    CHECK(speed(124).value == L"124" && rate(1240000) == L"1.2 MB/s");
+    CHECK(rate(999999) == L"1.0 MB/s" && percent(-1) == L"—");
+    CHECK(delta({100, 100}, {120, 150}, 2000).other == 25);
+    CHECK(delta({100, 100}, {0, 150}, 1000).value < 0);
+    CHECK(delta({1, 1}, {1, 1}, 0).value < 0);
+    return 0;
+}
+
+int testHistory() {
+    History h;
+    CHECK(!h.count);
+    for (unsigned n = 0; n < 100; n++)
+        h.add(n * 1000, {double(n)});
+    CHECK(h.count == 61 && h.at(0).r.value == 99 && h.at(60).r.value == 39);
+    h.add(165000, {0});
+    CHECK(h.count == 1);
+    for (int n = 0; n < 100; n++)
+        h.add(166000 + n, {double(n)});
+    CHECK(h.count == 64 && h.at(63).r.value == 36);
+    CHECK(rate(125000, true) == L"1.0 Mb/s");
+    CHECK(degrees(0, true) == L"32 °F" && degrees(-1, true) == L"—");
+    Prefs p;
+    p.mask = 1 << Battery;
+    p.hideFull = true;
+    CHECK(Layout(p, true).hit(0) == Battery);
+    p.toggle(CPU);
+    CHECK(Layout(p, true).right[Battery] == 0);
+    p.intervals[CPU] = 5;
+    CHECK(p.period(CPU) == 5 && p.period(Bluetooth) >= 15);
+    Timeline timeline;
+    timeline.add(1000, {2, missing});
+    timeline.add(2000, {6, 40});
+    timeline.add(3000, {missing, 20});
+    Series series;
+    timeline.select(series, 62000, 0);
+    CHECK(series.count() == 2);
+    timeline.select(series, 62000, 5);
+    CHECK(series.count() == 1 && series.at(0).r.value == 4 && series.at(0).r.other == 30);
+    CHECK(series.at(0).low.value == 2 && series.at(0).high.other == 40);
+    for (unsigned n = 1; n <= 1500; ++n)
+        timeline.add(n * 60000ULL, {double(n)});
+    timeline.select(series, 90000000, 8);
+    CHECK(series.count() == 1441 && series.at(1440).r.value == 60);
+    CHECK(timeline.average(90000000, 300000) == 1498);
+    wchar_t folder[MAX_PATH]{}, filename[MAX_PATH]{};
+    CHECK(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"pln", 0, filename));
+    std::array<Timeline, Count + 2> sources;
+    std::array<Timeline*, Count + 2> streams{};
+    for (unsigned i = 0; i < sources.size(); ++i)
+        streams[i] = &sources[i];
+    {
+        Archive file(filename);
+        Tick now = GetTickCount64();
+        CHECK(file.update(true, now, streams));
+        sources[CPU].add(now - 121000, {41});
+        sources[Net].add(now - 1000, {123, 987});
+        CHECK(file.update(true, now, streams, true));
+    }
+    sources = {};
+    {
+        Archive file(filename);
+        Tick now = GetTickCount64();
+        CHECK(file.update(true, now, streams));
+        sources[CPU].select(series, now, 5);
+        CHECK(series.count() == 1 && series.at(0).r.value == 41);
+        sources[Net].select(series, now, 8);
+        CHECK(series.count() == 1 && series.at(0).r.other == 987);
+        sources[Net].select(series, now, 0);
+        CHECK(series.count() == 0);
+        CHECK(file.update(false, now, streams));
+    }
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    CHECK(GetFileAttributesExW(filename, GetFileExInfoStandard, &info) && info.nFileSizeLow == 8);
+    CHECK(DeleteFileW(filename));
+    return 0;
+}
+
+int testNetworkAlerts() {
+    Prefs notify;
+    notify.alerts[Net] = 1;
+    Snapshot sample;
+    Alerts alerts;
+    sample.net.adapter = L"Test";
+    sample.net.address = {{L"192.0.2.4"}, {L"2001:db8::4"}};
+    sample.asOf = 1000;
+    CHECK(alerts.evaluate(sample, notify).empty());
+    auto original = sample.net.address;
+    sample.net.address = {};
+    sample.asOf = 2000;
+    CHECK(alerts.evaluate(sample, notify).empty());
+    sample.net.address = original;
+    sample.asOf = 13000;
+    CHECK(alerts.evaluate(sample, notify).empty());
+    sample.net.address.v6 = {L"2001:db8::5"};
+    sample.asOf = 14000;
+    CHECK(alerts.evaluate(sample, notify).empty());
+    sample.asOf = 24000;
+    CHECK(!alerts.evaluate(sample, notify).empty());
+    sample.net.address.v4.clear();
+    CHECK(!sample.net.address.empty());
+    sample.asOf = 330000;
+    CHECK(alerts.evaluate(sample, notify).empty());
+    sample.asOf = 340000;
+    CHECK(!alerts.evaluate(sample, notify).empty());
+    return 0;
+}
+
+int testDetailCache() {
+    Prefs p;
+    DetailCache cache;
+    Frame frame;
+    frame.visit = 1;
+    frame.net.interfaces = {10};
+    for (int i = 0; i < Count; ++i) {
+        frame.view = Module(i);
+        frame.metrics[i] = {double(40 + i)};
+        frame.series.points = {{1000, {double(i)}}};
+        frame.top = {{L"test", 3, 1}};
+        cache.update(frame, 1);
+    }
+    for (int i = 0; i < Count; ++i) {
+        auto page = cache.get(Module(i));
+        CHECK(page && page->metrics[i].value == 40 + i && page->series.at(0).r.value == i);
+        CHECK(i == Net || page->net.interfaces.empty());
+    }
+    frame.view = CPU;
+    frame.visit = 2;
+    frame.metrics[CPU] = {};
+    frame.rankWarming = true;
+    frame.top.clear();
+    cache.update(frame, 2);
+    CHECK(cache.get(CPU)->top.size() == 1 && cache.get(CPU)->metrics[CPU].value == 40);
+    frame.rankWarming = false;
+    cache.update(frame, 2);
+    CHECK(cache.get(CPU)->top.empty() && cache.get(CPU)->metrics[CPU].value < 0);
+    frame.view = Battery;
+    frame.paused = true;
+    frame.metrics[Battery] = {};
+    cache.update(frame, 2);
+    CHECK(cache.get(Battery)->metrics[Battery].value == 45);
+    frame.paused = false;
+    frame.view = Closed;
+    frame.net.interfaces = {11};
+    cache.update(frame, 2);
+    CHECK(!cache.get(Net));
+    Prefs next = p;
+    next.volume = 3;
+    next.graphics = 1;
+    next.adapter = 11;
+    cache.invalidate(p, next);
+    CHECK(!cache.get(GPU) && !cache.get(Sensors) && !cache.get(Disk) && cache.get(RAM));
+    CHECK(cache.display(Net, next, frame).net.interfaces.empty());
+    frame.view = Net;
+    cache.update(frame, 3);
+    CHECK(!cache.get(Net));
+    cache.update(frame, 2);
+    next.publicIp = !p.publicIp;
+    next.adapter = p.adapter;
+    cache.invalidate(p, next);
+    CHECK(!cache.get(Net));
+    return 0;
+}
+
+int testExpiryAndThresholds() {
+    PublicIpCache ip;
+    ip.complete(L"192.0.2.8", 1000);
+    CHECK(ip.valid(300999) && !ip.valid(301000) && ip.retry == 301000);
+    ip.complete(L"", 301000);
+    CHECK(!ip.valid(301001) && ip.retry == 361000);
+    Threshold t;
+    CHECK(!t.crossed(1000, true, true) && !t.crossed(10999, true, true) && t.crossed(11000, true, true));
+    CHECK(!t.crossed(312000, true, true) && !t.crossed(313000, true, false));
+    CHECK(!t.crossed(314000, true, true) && t.crossed(324000, true, true));
+    Pack pack;
+    pack.charging = true;
+    pack.watts = 20;
+    pack.charge = 40000;
+    pack.full = 50000;
+    CHECK(pack.minutes() == 30);
+    pack.watts = 0;
+    CHECK(pack.minutes() == missing);
+    return 0;
+}
+
+int testPlacement() {
+    RECT b{0, 0, 1200, 48};
+    std::vector<RECT> busy{{380, 0, 650, 48}, {1000, 0, 1200, 48}, {400, 0, 610, 48}};
+    CHECK(gapX(b, busy, 300, 6) == 6);
+    CHECK(gapX(b, {{0, 0, 80, 48}, {68, 0, 122, 48}, {450, 0, 800, 48}}, 300, 6) == 128);
+    CHECK(gapX(b, {{0, 0, 350, 48}}, 300, 6) == -1);
+    CHECK(gapX(b, busy, 340, 6) == 6);
+    CHECK(gapX(b, busy, 369, 6) == -1);
+    busy.push_back({0, 0, 340, 48});
+    CHECK(gapX(b, busy, 340, 6) == -1);
+    return 0;
+}
+} // namespace
+
+int main() {
+    if (testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() ||
+        testPlacement())
+        return 1;
+    puts("PASS: 255 masks, widget modes, units, deltas, 24h history, detail cache, IP expiry, dual-stack network "
+         "alerts, battery and left placement");
+}

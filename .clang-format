@@ -1,0 +1,12 @@
+BasedOnStyle: LLVM
+Standard: c++20
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 120
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: InlineOnly
+AllowShortIfStatementsOnASingleLine: Never
+IndentCaseLabels: true
+LineEnding: LF
+# Winsock and INITGUID headers depend on include order.
+SortIncludes: Never

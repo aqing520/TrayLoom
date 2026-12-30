@@ -1,0 +1,155 @@
+#pragma once
+#include <windows.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <trayloom/devices.h>
+#include <trayloom/network.h>
+
+namespace trayloom {
+using std::wstring;
+using Tick = ULONGLONG;
+enum Module { CPU, GPU, RAM, Net, Disk, Battery, Sensors, Bluetooth, Count, Settings, Dashboard, Closed };
+constexpr wchar_t const* names[] = {L"CPU",    L"GPU",  L"内存", L"网络", L"磁盘",    L"电池",
+                                    L"传感器", L"蓝牙", L"",     L"设置", L"系统概览"};
+constexpr wchar_t const* tags[] = {L"CPU", L"GPU", L"RAM", L"NET", L"I/O", L"BAT", L"TEMP", L"BT"};
+constexpr double missing = -1;
+enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, FormatCount };
+inline bool validStyle(int i, int style) {
+    return style >= 0 && style < FormatCount && !(style == Dial && (i == Net || i == Sensors)) &&
+           !(i == CPU && style == Extra);
+}
+
+constexpr int spans[] = {1, 2, 3, 5, 10, 60, 360, 720, 1440};
+constexpr const wchar_t* rangeLabels[] = {L"1 分钟", L"2 分钟", L"3 分钟",  L"5 分钟", L"10 分钟",
+                                          L"1 小时", L"6 小时", L"12 小时", L"24 小时"};
+constexpr int frequencies[] = {0, 1, 2, 5, 10, 15, 30, 60};
+constexpr int minimumPeriod(int i) {
+    return i == Bluetooth ? 15 : i == Sensors ? 2 : 1;
+}
+struct Prefs {
+    int mask = 15, seconds = 1, theme = 0;
+    std::array<int, Count> order{CPU, GPU, RAM, Net, Disk, Battery, Sensors, Bluetooth};
+    std::array<int, Count> format{Numeric, Numeric, Numeric, Numeric, Numeric, Symbol};
+    std::array<int, Count> intervals{0, 0, 0, 0, 0, 5, 5, 30}, padding{}, alerts{};
+    int gap = 0, rows = 5, rankSeconds = 2, volume = 0, adapter = 0, graphics = 0, highBattery = 0;
+    bool archive = false, combined = false, separator = false, merge = false, cores = true, hotkeys = false,
+         fahrenheit = false;
+    bool bits = false, reverse = false, probe = false, publicIp = false, hideFull = false;
+    bool floating = false, cpuTemp = true, gpuTemp = true, english = false;
+    const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return english ? en : zh; }
+    const wchar_t* name(int i) const {
+        constexpr const wchar_t* en[] = {L"CPU",     L"GPU",       L"Memory", L"Network",  L"Disk",    L"Battery",
+                                         L"Sensors", L"Bluetooth", L"",       L"Settings", L"Overview"};
+        return tr(names[i], en[i]);
+    }
+    const wchar_t* rangeLabel(int i) const {
+        constexpr const wchar_t* en[] = {L"1 min", L"2 min", L"3 min", L"5 min", L"10 min",
+                                         L"1 h",   L"6 h",   L"12 h",  L"24 h"};
+        return tr(rangeLabels[i], en[i]);
+    }
+    int period(int i) const { return std::max(minimumPeriod(i), intervals[i] ? intervals[i] : seconds); }
+    bool enabled(int i) const { return (mask & (1 << i)) != 0; }
+    void toggle(int i) {
+        if (mask != (1 << i))
+            mask ^= 1 << i;
+    }
+    bool operator==(const Prefs&) const = default;
+};
+struct Reading {
+    double value = missing, other = missing;
+};
+struct Point {
+    Tick ms;
+    Reading r;
+    Reading low{}, high{};
+};
+struct Series {
+    std::vector<Point> points;
+    unsigned count() const { return unsigned(points.size()); }
+    const Point& at(unsigned back) const { return points[points.size() - 1 - back]; }
+};
+struct History {
+    std::array<Point, 64> data{};
+    unsigned end = 0, count = 0;
+    Point at(unsigned back) const { return data[(end - 1 - back) % data.size()]; }
+    void add(Tick ms, Reading r) {
+        data[end++ % data.size()] = {ms, r};
+        if (count < data.size())
+            ++count;
+        while (count && ms - at(count - 1).ms > 60000)
+            --count;
+    }
+};
+struct Counters {
+    Tick in, out;
+};
+inline Reading delta(Counters old, Counters now, Tick ms) {
+    if (!ms || now.in < old.in || now.out < old.out)
+        return {};
+    return {(now.in - old.in) * 1000. / ms, (now.out - old.out) * 1000. / ms};
+}
+struct Process {
+    wstring name;
+    double value;
+    DWORD pid;
+    int instances = 1;
+};
+struct Pack {
+    wstring name;
+    double charge = missing, full = missing, design = missing, cycles = missing;
+    double volts = missing, watts = missing, temp = missing;
+    bool charging = false, discharging = false;
+    double minutes() const {
+        return charging && watts > 0 && full >= charge && charge >= 0 ? (full - charge) * .06 / watts : missing;
+    }
+};
+struct Thermal {
+    double cpu = missing, gpu = missing, fan0 = missing, fan1 = missing;
+    Caption source, status;
+    std::vector<std::pair<wstring, wstring>> extra;
+};
+inline bool hasRanking(Module page) {
+    return page == CPU || page == GPU || page == RAM || page == Disk;
+}
+
+struct Frame {
+    unsigned visit = 0;
+    int adapter = 0, graphics = 0, volume = 0;
+    bool rankWarming = false;
+    std::array<Reading, Count> metrics{};
+    Series series;
+    int range = 0;
+    Module view = Closed;
+    bool alternate = false;
+    wstring cpuName, gpuName;
+    std::vector<wstring> gpuNames;
+    int gpuIndex = 0;
+    double gpuFan = missing;
+    std::array<double, 3> averages{missing, missing, missing};
+    double cache = missing, paged = missing, nonpaged = missing, pagefile = missing, pageLimit = missing,
+           compressed = missing;
+    Thermal sensors;
+    Pack pack;
+    DiskData disk;
+    NetworkData net;
+    std::vector<BluetoothDevice> devices;
+    Tick asOf = 0;
+    bool paused = false, archiveOK = true;
+    int connected = 0;
+    double cpuWatts = missing;
+    double cpuTemp = missing, gpuTemp = missing, ghz = missing, kernel = missing;
+    double vram = missing, vramTotal = missing, watts = missing, mhz = missing;
+    double ram = missing, ramTotal = missing, committed = missing, commitLimit = missing;
+    SYSTEM_POWER_STATUS power{};
+    std::vector<double> cores;
+    std::vector<Process> top;
+    Module ranking = Closed;
+};
+struct Snapshot : Frame {
+    std::array<History, Count> history{};
+};
+} // namespace trayloom
