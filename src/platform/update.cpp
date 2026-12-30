@@ -5,39 +5,11 @@
 #include <winhttp.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Data.Json.h>
-#include <array>
-#include <optional>
+#include "release_name.h"
 
 namespace trayloom::update {
 using namespace std;
 namespace {
-using Version = array<unsigned, 3>;
-optional<Version> numbers(wstring_view s) {
-    Version v{};
-    for (size_t i = 0; i < v.size(); ++i) {
-        if (i && !s.starts_with(L'.'))
-            return {};
-        if (i)
-            s.remove_prefix(1);
-        size_t n = s.find_first_not_of(L"0123456789");
-        if (n == wstring_view::npos)
-            n = s.size();
-        if (!n || n > 5 || (n > 1 && s.front() == L'0'))
-            return {};
-        for (auto c : s.substr(0, n))
-            v[i] = 10 * v[i] + (c - L'0');
-        if (v[i] > 65535)
-            return {};
-        s.remove_prefix(n);
-    }
-    if (!s.empty())
-        return {};
-    return v;
-}
-
-wstring asset(const wstring& tag) {
-    return L"TrayLoom-" + tag + L"-windows-x64.exe";
-}
 constexpr size_t limit = 16 * 1024 * 1024;
 constexpr wchar_t hexDigits[] = L"0123456789abcdef";
 bool validDigest(wstring_view s) {

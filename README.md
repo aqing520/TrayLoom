@@ -24,7 +24,7 @@ TrayLoom runs as a single unsigned executable with the C++ runtime linked static
 ## Using TrayLoom
 
 - **Language** — Open **Settings → Appearance** and select **ZH** or **EN** at the bottom. The change takes effect immediately. Chinese is the default. Device, process, and Wi-Fi names retain their original spelling.
-- **Taskbar** — The strip starts on the left of the primary taskbar. A red dot marks uploads and a blue dot marks downloads. On first launch, TrayLoom adds the battery module if Windows reports a valid charge level.
+- **Taskbar** — The strip starts on the left of the primary taskbar. A red dot marks uploads and a blue dot marks downloads. New installations show CPU, GPU, memory and live upload and download speeds. Enable the battery in **Settings → Modules**.
 - **Placement** — The docked strip runs as a child window of the taskbar, so it stays in place when Start opens. TrayLoom checks the available space about every three seconds and avoids system controls and the legacy monitor. If the left half is too crowded, the taskbar auto-hides, or docking is unavailable, the strip floats at the lower left of the work area. TrayLoom tries to hide during full-screen use. It injects no code into Explorer.
 - **Selection menus** — Click a device, time range, group, or setting value to open its menu. A check mark identifies the current value. Use the arrow keys and Enter to select, or Esc to cancel.
 - **Details** — Click a module to open it. Use the pin to keep the panel open, the home button for the overview, or the gear for settings. Click the same module again or press Esc to close. Unpinned panels also close when you click elsewhere.
@@ -58,7 +58,7 @@ Release builds use `.\build.ps1 -Package`. Default source builds show `-dev` and
 
 ### Optional administrator startup
 
-Administrator startup is off by default. To use it, place `TrayLoom.exe` in a protected folder such as `C:\Program Files\TrayLoom`. Exit any running copy, launch the protected copy and turn on **Settings → Appearance → Start as administrator at sign-in**. Confirm the change and approve UAC if prompted. Only enable this for an executable you trust.
+Administrator startup is off by default. To use it, place `TrayLoom.exe` or the versioned x64 release executable in a protected folder such as `C:\Program Files\TrayLoom`. Exit any running copy, launch the protected copy and turn on **Settings → Appearance → Start as administrator at sign-in**. Confirm the change and approve UAC if prompted. Only enable this for an executable you trust.
 
 - TrayLoom registers a visible `TrayLoom-<user SID>` task for your own interactive Windows sign-in. The task runs the entire monitor with elevated privileges, including on battery power. No password is stored. This requires an administrator account. Ordinary monitoring and TCP connection counts work without elevation.
 - The executable and folder must be protected against replacement by standard users. Writable directories, redirected paths and unexpected task definitions are rejected. TrayLoom never changes folder permissions for you.
@@ -76,7 +76,7 @@ By default, history stays in memory and TrayLoom uploads no monitoring data. If 
 
 The history file is unencrypted. When sharing TrayLoom, include the executable and the [license](LICENSE). Leave out your settings and history files.
 
-Both active network checks are off by default. Each requires a separate opt-in and runs only while network details are open.
+Public IP and region lookup via Cloudflare is on by default. Gateway latency testing is off by default. Both run only while network details are open. Saved preferences take precedence.
 
 - **Gateway latency** sends one ICMP request to the active interface's default gateway at most once every five seconds. Latency is the round-trip time. Jitter is the absolute difference between successive successful measurements. A gateway can ignore requests while internet access still works. Click the chart title to view latency history.
 - **Public IP lookup** in **Settings → Sampling** offers **Off**, **IP only** (ipify at `https://api64.ipify.org/`), and **IP and region** (Cloudflare at `https://www.cloudflare.com/cdn-cgi/trace`). Existing ipify settings stay unchanged. Only the selected service receives the request and sees your outgoing IP. Cloudflare returns the address and an approximate country or region code together. The badge (for example, **JP**) reflects the network exit point, which can change with a VPN. If the code is unavailable, only the address appears. TrayLoom disables redirects, authentication, and cookies. Successful results stay in memory for five minutes. Closing the panel allows an outstanding request to finish and stops further queries. Failed requests wait at least a minute before retrying. Switching adapters, changing networks, or changing the lookup mode clears the cache.

@@ -180,7 +180,11 @@ void PanelView::settings() {
                prefs.publicIp == IpRegion ? tr(L"IP 和地区", L"IP and region")
                : prefs.publicIp == IpOnly ? tr(L"仅 IP", L"IP only")
                                           : tr(L"关闭", L"Off"));
-        note = tr(L"仅打开网络详情时才会发送所选检测请求", L"Requests run only in the network panel.");
+        note = prefs.publicIp == IpRegion
+                   ? tr(L"仅打开网络详情时向 Cloudflare 查询", L"Cloudflare lookup in network details only.")
+               : prefs.publicIp == IpOnly
+                   ? tr(L"仅打开网络详情时向 ipify 查询", L"ipify lookup in network details only.")
+                   : tr(L"仅打开网络详情时才会发送所选检测请求", L"Requests run only in the network panel.");
         toggle(SaveMinutes, 11, 456, 189, tr(L"保存 24 小时分钟历史", L"Save 24 h of history"), prefs.archive);
         button(Pause, 207, 458, 100, 28, ui.paused ? tr(L"继续采样", L"Resume") : tr(L"暂停采样", L"Pause"), true);
         if (!s.archiveOK)

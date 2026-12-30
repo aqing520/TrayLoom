@@ -1,5 +1,6 @@
 #include "logon_task.h"
 #include "paths.h"
+#include "release_name.h"
 #include <sddl.h>
 
 namespace trayloom::startup {
@@ -162,7 +163,7 @@ bool matches(ITaskDefinition* task, const wstring& sid, wstring& target) {
         return false;
     target = path.text();
     auto pos = target.rfind(L'\\');
-    return pos != wstring::npos && !_wcsicmp(target.c_str() + pos + 1, L"TrayLoom.exe");
+    return pos != wstring::npos && update::executableName(std::wstring_view(target).substr(pos + 1));
 }
 
 State readTask() {

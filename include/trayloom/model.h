@@ -31,7 +31,7 @@ constexpr int minimumPeriod(int i) {
     return i == Bluetooth ? 15 : i == Sensors ? 2 : 1;
 }
 struct Prefs {
-    int mask = 15, seconds = 1, theme = 0;
+    int mask = (1 << CPU) | (1 << GPU) | (1 << RAM) | (1 << Net), seconds = 1, theme = 0;
     std::array<int, Count> order{CPU, GPU, RAM, Net, Disk, Battery, Sensors, Bluetooth};
     std::array<int, Count> format{Numeric, Numeric, Numeric, Numeric, Numeric, Symbol};
     std::array<int, Count> intervals{0, 0, 0, 0, 0, 5, 5, 30}, padding{}, alerts{};
@@ -39,7 +39,7 @@ struct Prefs {
     bool archive = false, combined = false, separator = false, merge = false, cores = true, hotkeys = false,
          fahrenheit = false;
     bool bits = false, reverse = false, probe = false, hideFull = false;
-    int publicIp = IpOff;
+    int publicIp = IpRegion;
     bool floating = false, cpuTemp = true, gpuTemp = true, english = false;
     const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return english ? en : zh; }
     const wchar_t* name(int i) const {

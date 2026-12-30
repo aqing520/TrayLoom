@@ -49,9 +49,6 @@ Config::Config(wstring filename) : path(std::move(filename)) {
 
 Prefs Config::load() const {
     Prefs p;
-    SYSTEM_POWER_STATUS power{};
-    if (GetSystemPowerStatus(&power) && power.BatteryFlag != 128 && power.BatteryLifePercent <= 100)
-        p.mask |= 1 << Battery;
     UserFileAccess access;
     if (!access || path.empty())
         return p;
@@ -70,7 +67,7 @@ Prefs Config::load() const {
         p.publicIp = IpOff;
     p.mask &= (1 << Count) - 1;
     if (!p.mask)
-        p.mask = 15;
+        p.mask = Prefs{}.mask;
     if (p.seconds != 2 && p.seconds != 5)
         p.seconds = 1;
     p.theme = std::clamp(p.theme, 0, 2);

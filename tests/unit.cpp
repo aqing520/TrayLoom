@@ -10,6 +10,7 @@
 #include "platform/logon_task.h"
 #include "platform/paths.h"
 #include "platform/update.h"
+#include "platform/release_name.h"
 #include "ui/selection.h"
 #include "ui/strip.h"
 #include <trayloom/format.h>
@@ -33,6 +34,13 @@ int testStartup() {
     CHECK(!legacyCommand(L"\"\\\\server\\app\\TrayLoom.exe\""));
     CHECK(!legacyCommand(L"TrayLoom.exe"));
     CHECK(!legacyCommand(L"\"C:\\start.exe\" \"D:\\app\\TrayLoom.exe\""));
+    CHECK(update::executableName(L"TrayLoom.exe"));
+    CHECK(update::executableName(L"trayloom.EXE"));
+    CHECK(update::executableName(update::asset(L"v0.3.1")));
+    CHECK(update::executableName(L"TrayLoom-v0.3.0-windows-x64.exe"));
+    for (auto file : {L"TrayLoom-v0.3-windows-x64.exe", L"TrayLoom-v0.3.0-windows-x64.exe.bak", L"Other.exe",
+                      L"TrayLoom-v0.3.0-preview-windows-x64.exe", L"TrayLoom-v0.3.0-windows-arm64.exe"})
+        CHECK(!update::executableName(file));
     CHECK(!protectedExecutable(L""));
     CHECK(!protectedExecutable(L"C:\\Users\\Public\\TrayLoom.exe"));
     CHECK(!protectedExecutable(L"C:\\Program Files\\..\\TrayLoom.exe"));
@@ -54,6 +62,9 @@ int testStartup() {
         if (SUCCEEDED(scheduler->Connect(empty, empty, empty, empty))) {
             // Build and inspect the definition in memory. No task or Run entry is created.
             wstring path = L"C:\\Program Files\\TrayLoom\\TrayLoom.exe", target;
+            wstring downloaded = L"C:\\Program Files\\TrayLoom-v0.3.0-windows-x64.exe";
+            auto versioned = definition(scheduler.Get(), user.sid, downloaded);
+            CHECK(versioned && matches(versioned.Get(), user.sid, target) && target == downloaded);
             auto task = definition(scheduler.Get(), user.sid, path);
             CHECK(task);
             CHECK(matches(task.Get(), user.sid, target) && target == path);
@@ -137,6 +148,17 @@ int testConfig() {
     wchar_t folder[MAX_PATH]{}, filename[MAX_PATH]{};
     CHECK(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"tlc", 0, filename));
     Config config(filename);
+    auto defaults = config.load();
+    CHECK(defaults.mask == 15 && !defaults.enabled(Battery));
+    CHECK(defaults.enabled(Net) && defaults.format[Net] == Numeric);
+    CHECK(defaults.publicIp == IpRegion && !defaults.probe);
+    constexpr wchar_t saved[] = L"Modules=39\0PublicIp=0\0Style3=1\0";
+    CHECK(WritePrivateProfileSectionW(L"TrayLoom", saved, filename));
+    auto custom = config.load();
+    CHECK(custom.enabled(Battery) && !custom.enabled(Net) && custom.publicIp == IpOff);
+    CHECK(custom.format[Net] == 1);
+    CHECK(WritePrivateProfileStringW(L"TrayLoom", L"PublicIp", L"1", filename));
+    CHECK(config.load().publicIp == IpOnly);
     constexpr wchar_t legacy[] = L"Modules=0\0Charts=1\0Position0=99\0PublicIp=42\0Interval=9\0";
     CHECK(WritePrivateProfileSectionW(L"TrayLoom", legacy, filename));
     auto p = config.load();

@@ -264,7 +264,7 @@ try {
     $panel=Window Panel
     CaptureWindow $panel dashboard
     $r=Bounds $panel
-    $mask=if (($r.b-$r.t)*322/($r.r-$r.l) -gt 350) {47} else {15}
+    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-320) -gt 2) { throw 'Expected four default modules' }
     Click $panel 37 70
     Click $panel 297 19
     CaptureWindow $panel settings
@@ -272,7 +272,7 @@ try {
     CaptureWindow $panel about
     Click $panel 44 56
     Click $panel 40 281
-    if ($mask -eq 15) { Click $panel 40 319 }
+    Click $panel 40 319
     SelectOption $panel 120 122 1
     SelectOption $panel 120 242 1
     SelectOption $panel 178 202 1
@@ -293,6 +293,8 @@ try {
     Click $panel 170 56
     Click $panel 201 102
     Click $panel 54 274
+    if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Expected IP and region by default' }
+    SelectOption $panel 240 406 0
     SelectOption $panel 240 406 -1
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=0')) { throw 'Esc changed the lookup mode' }
     SelectOption $panel 240 406 2

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TrayLoom VERSION 0.3.0 LANGUAGES CXX)
+project(TrayLoom VERSION 0.3.1 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "TrayLoom requires a 64-bit Windows MSVC toolchain.")
@@ -49,6 +49,7 @@ add_library(trayloom_runtime STATIC
     src/monitors/network_rank.h
     src/monitors/ranking.h
     src/monitors/topology.h
+    src/platform/release_name.h
     src/platform/update.cpp
     src/platform/update.h
     src/platform/install.cpp

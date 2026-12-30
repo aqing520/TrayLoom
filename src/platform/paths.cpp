@@ -1,4 +1,5 @@
 #include "paths.h"
+#include "release_name.h"
 #include <aclapi.h>
 #include <sddl.h>
 #include <shlobj.h>
@@ -81,7 +82,7 @@ wstring executablePath() {
 bool protectedExecutable(const wstring& path) {
     if (!inProgramFiles(path) || path.size() >= MAX_PATH || path[1] != L':' || path[2] != L'\\' ||
         path.find_first_of(L"%/\":", 3) != wstring::npos || GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_FIXED ||
-        _wcsicmp(path.c_str() + path.rfind(L'\\') + 1, L"TrayLoom.exe") ||
+        !update::executableName(std::wstring_view(path).substr(path.rfind(L'\\') + 1)) ||
         !safeComponent(path.substr(0, 3), true, true))
         return false;
     for (size_t start = 3; start < path.size();) {
