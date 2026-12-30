@@ -140,6 +140,8 @@ function Stats($p) {
 }
 function Launch {
     $script:proc=Start-Process -FilePath $exe -WorkingDirectory $dir.FullName -PassThru
+    # Retain the process handle so Windows PowerShell can read ExitCode after a quick shutdown.
+    [void]$proc.Handle
     for ($i=0; $i -lt 100; $i++) {
         Start-Sleep -Milliseconds 100
         if ($proc.HasExited) { throw "App exited $($proc.ExitCode)" }

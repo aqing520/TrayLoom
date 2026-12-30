@@ -2,13 +2,13 @@
 #include "core/alerts.h"
 #include "core/archive.h"
 #include "core/config.h"
+#include "core/detail_cache.h"
 #include "monitors/network.h"
 #include "monitors/network_rank.h"
 #include "monitors/topology.h"
 #include "platform/taskbar.h"
 #include "ui/selection.h"
 #include "ui/strip.h"
-#include "core/detail_cache.h"
 #include <trayloom/format.h>
 #include <cstdio>
 using namespace trayloom;
