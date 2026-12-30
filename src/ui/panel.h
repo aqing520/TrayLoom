@@ -1,5 +1,6 @@
 #pragma once
 #include "action.h"
+#include "platform/startup.h"
 #include <trayloom/model.h>
 #include <bit>
 #include <memory>
@@ -43,7 +44,8 @@ struct Control {
 struct PanelState {
     Module page = Closed;
     int tab = 0, range = 0, more = 0;
-    bool alternate = false, startup = false, hotkeyError = false, paused = false;
+    startup::State logon;
+    bool alternate = false, hotkeyError = false, paused = false;
     wstring error;
     bool compactNet = false, cached = false, pinned = false, table = false, saved = true, showIPv6 = false;
     int height(const Prefs& prefs) const {

@@ -152,10 +152,8 @@ void Application::open(Module page, bool toggle) {
     ui.alternate = false;
     ui.paused = paused;
     ui.hotkeyError = hotkeyError;
-    if (page == Settings) {
-        ui.startup = config.startup();
+    if (page == Settings)
         ui.tab = 0;
-    }
     ui.error.clear();
     ++visit;
     ui.page = page;

@@ -24,6 +24,7 @@ add_library(trayloom_runtime STATIC
     src/app/preference_actions.cpp
     src/app/preference_actions.h
     src/app/window.cpp
+    src/app/startup_dialog.cpp
     src/core/alerts.cpp
     src/core/alerts.h
     src/core/archive.cpp
@@ -48,6 +49,12 @@ add_library(trayloom_runtime STATIC
     src/monitors/network_rank.h
     src/monitors/ranking.h
     src/monitors/topology.h
+    src/platform/logon_task.cpp
+    src/platform/logon_task.h
+    src/platform/paths.cpp
+    src/platform/paths.h
+    src/platform/startup.cpp
+    src/platform/startup.h
     src/platform/taskbar.cpp
     src/platform/taskbar.h
     src/ui/action.h
@@ -89,7 +96,7 @@ target_link_libraries(TrayLoom PRIVATE trayloom_runtime)
 target_link_libraries(trayloom_runtime PRIVATE
     user32 gdi32 shell32 advapi32 ole32 oleaut32 uuid wbemuuid
     iphlpapi ws2_32 wlanapi winhttp setupapi ntdll powrprof pdh
-    dwmapi d2d1 dwrite delayimp onecore
+    dwmapi d2d1 dwrite delayimp onecore taskschd
 )
 # Keep infrequently used providers out of the idle working set.
 target_link_options(TrayLoom PRIVATE

@@ -97,12 +97,10 @@ void Application::action(int id) {
         ui.hover = None;
         ui.error.clear();
     }
-    if (id == Startup) {
-        ui.error = config.setStartup(!ui.startup)
-                       ? L""
-                       : p.tr(L"未能更改启动项，请检查权限或同名启动项", L"Cannot update the startup entry");
-        ui.startup = config.startup();
-    }
+    if (id == Tab + 1)
+        ui.logon = startup::inspect();
+    if (id == Startup)
+        changeStartup();
     if (p != old) {
         if (ui.page < Count)
             ++visit;

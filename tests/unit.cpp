@@ -7,6 +7,8 @@
 #include "monitors/network_rank.h"
 #include "monitors/topology.h"
 #include "platform/taskbar.h"
+#include "platform/logon_task.h"
+#include "platform/paths.h"
 #include "ui/selection.h"
 #include "ui/strip.h"
 #include <trayloom/format.h>
@@ -20,6 +22,65 @@ using namespace trayloom;
         }                                                                                                              \
     } while (0)
 namespace {
+int testStartup() {
+    using namespace startup;
+    CHECK(legacyCommand(L"\"D:\\Apps With Spaces\\TrayLoom.exe\""));
+    CHECK(legacyCommand(L"\"C:\\trayloom.EXE\""));
+    CHECK(!legacyCommand(L"\"D:\\Apps\\Other.exe\""));
+    CHECK(!legacyCommand(L"\"D:\\Apps\\TrayLoom.exe\" --other"));
+    CHECK(!legacyCommand(L"\"\\\\server\\app\\TrayLoom.exe\""));
+    CHECK(!legacyCommand(L"TrayLoom.exe"));
+    CHECK(!legacyCommand(L"\"C:\\start.exe\" \"D:\\app\\TrayLoom.exe\""));
+    CHECK(!protectedExecutable(L""));
+    CHECK(!protectedExecutable(L"C:\\Users\\Public\\TrayLoom.exe"));
+    CHECK(!protectedExecutable(L"C:\\Program Files\\..\\TrayLoom.exe"));
+    CHECK(!protectedExecutable(executablePath()));
+    auto user = currentUser();
+    CHECK(!user.sid.empty());
+    CHECK(helperRequested(L"--enable-logon example"));
+    CHECK(helperRequested(L"--disable-logon example"));
+    CHECK(!helperRequested(L"--gpu-detail"));
+    CHECK(helper(L"--enable-logon wrong-account") == int(Result::NotAdmin));
+    CHECK(helper(L"--disable-logon wrong-account") == int(Result::NotAdmin));
+    CHECK(helper(L"--enable-logon") == int(Result::Failed));
+    CHECK(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
+    {
+        ComPtr<ITaskService> scheduler;
+        CHECK(
+            SUCCEEDED(CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&scheduler))));
+        VARIANT empty{};
+        if (SUCCEEDED(scheduler->Connect(empty, empty, empty, empty))) {
+            // Build and inspect the definition in memory. No task or Run entry is created.
+            wstring path = L"C:\\Program Files\\TrayLoom\\TrayLoom.exe", target;
+            auto task = definition(scheduler.Get(), user.sid, path);
+            CHECK(task);
+            CHECK(matches(task.Get(), user.sid, target) && target == path);
+            CHECK(!matches(task.Get(), L"S-1-0-0", target));
+            BSTR xml{};
+            ComPtr<ITaskDefinition> restored;
+            CHECK(SUCCEEDED(task->get_XmlText(&xml)) && xml);
+            CHECK(SUCCEEDED(scheduler->NewTask(0, &restored)) && SUCCEEDED(restored->put_XmlText(xml)));
+            SysFreeString(xml);
+            CHECK(matches(restored.Get(), user.sid, target) && target == path);
+            ComPtr<ITaskSettings> settings;
+            VARIANT_BOOL battery{}, stop{};
+            CHECK(SUCCEEDED(task->get_Settings(&settings)));
+            CHECK(SUCCEEDED(settings->get_DisallowStartIfOnBatteries(&battery)) && !battery);
+            CHECK(SUCCEEDED(settings->get_StopIfGoingOnBatteries(&stop)) && !stop);
+            BSTR limit{};
+            CHECK(SUCCEEDED(settings->get_ExecutionTimeLimit(&limit)) && limit && !wcscmp(limit, L"PT0S"));
+            SysFreeString(limit);
+            ComPtr<IActionCollection> actions;
+            ComPtr<IAction> extra;
+            CHECK(SUCCEEDED(task->get_Actions(&actions)) && SUCCEEDED(actions->Create(TASK_ACTION_EXEC, &extra)));
+            CHECK(!matches(task.Get(), user.sid, target));
+        } else
+            puts("SKIP: Task Scheduler unavailable");
+    }
+    CoUninitialize();
+    return 0;
+}
+
 int testConfig() {
     wchar_t folder[MAX_PATH]{}, filename[MAX_PATH]{};
     CHECK(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"tlc", 0, filename));
@@ -398,10 +459,11 @@ int testPlacement() {
 } // namespace
 
 int main() {
-    if (testConfig() || testPreferenceActions() || testDetails() || testSelections() || testLayout() || testHistory() ||
-        testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() || testPlacement())
+    if (testStartup() || testConfig() || testPreferenceActions() || testDetails() || testSelections() || testLayout() ||
+        testHistory() || testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() || testPlacement())
         return 1;
-    puts("PASS: settings migration, preference actions, 255 masks, widget modes, units, deltas, 24h history, detail "
+    puts("PASS: logon task policy, settings migration, preference actions, 255 masks, widget modes, units, deltas, 24h "
+         "history, detail "
          "cache, IP expiry, dual-stack network "
          "alerts, battery and left placement");
 }

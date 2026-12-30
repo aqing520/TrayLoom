@@ -76,9 +76,26 @@ void PanelView::settings() {
                prefs.fahrenheit ? tr(L"华氏 °F", L"Fahrenheit °F") : tr(L"摄氏 °C", L"Celsius °C"));
         toggle(Hotkeys, 11, 348, 300, tr(L"全局快捷键  Ctrl + Alt + 0–8", L"Global shortcuts  Ctrl + Alt + 0–8"),
                prefs.hotkeys);
-        toggle(Startup, 11, 383, 300, tr(L"登录 Windows 时启动", L"Start when I sign in"), ui.startup);
+        toggle(Startup, 11, 383, 300, tr(L"以管理员权限自启动", L"Start as administrator at sign-in"),
+               ui.logon.status == startup::Status::On);
         note = ui.hotkeyError ? tr(L"部分快捷键已被其他程序占用", L"Some shortcuts are already in use")
                               : tr(L"0 打开概览，1–8 对应 CPU 至蓝牙", L"0: Overview · 1–8: CPU through Bluetooth");
+        switch (ui.logon.status) {
+            case startup::Status::Legacy:
+                note = tr(L"已有普通启动项，点击开关迁移或关闭", L"Old sign-in entry · Click to migrate or remove");
+                break;
+            case startup::Status::Repair:
+                note = tr(L"启动项需要修复，点击开关处理", L"Click the switch to repair or remove the task");
+                break;
+            case startup::Status::Conflict:
+                note = tr(L"同名启动项不匹配，已保留原设置", L"Conflicting sign-in entry left unchanged");
+                break;
+            case startup::Status::Unavailable:
+                note = tr(L"无法读取任务计划程序", L"Task Scheduler is unavailable");
+                break;
+            default:
+                break;
+        }
         text(tr(L"语言", L"Language"), 17, 464, 78, 13, c.text);
         box(98, 448, 208, 32, 7, c.rule);
         box(prefs.english ? 202.f : 100.f, 450, 102, 28, 5, c.bg);

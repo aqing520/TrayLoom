@@ -1,4 +1,5 @@
 #include "archive.h"
+#include "platform/paths.h"
 
 namespace trayloom {
 struct Archive::Entry {
@@ -88,14 +89,10 @@ bool Archive::update(bool enable, Tick now, const Streams& streams, bool flush) 
         return ok;
     }
     if (!due) {
-        if (path.empty()) {
-            wchar_t exe[32768]{};
-            GetModuleFileNameW(nullptr, exe, DWORD(std::size(exe)));
-            path = exe;
-            path.resize(path.find_last_of(L'\\') + 1);
-            path += L"TrayLoom.history";
-        }
-        allowed = start(now, streams);
+        if (path.empty())
+            path = dataPath(L"TrayLoom.history");
+        UserFileAccess access;
+        allowed = access && !path.empty() && start(now, streams);
         due = now + 60000;
     }
     if (!allowed)

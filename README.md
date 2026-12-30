@@ -19,7 +19,7 @@ Run these commands in PowerShell from the repository root.
 .\bin\TrayLoom.exe
 ```
 
-The 0.3.0 development build runs as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. TrayLoom saves settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
+The 0.3.0 development build runs as a single unsigned executable with the C++ runtime linked statically. Normal use requires no administrator privileges. Portable copies save settings to `TrayLoom.ini` beside the executable. If the directory is read-only, changes last for the current session.
 
 ## Using TrayLoom
 
@@ -47,7 +47,15 @@ Threshold alerts require at least 10 seconds above or below the limit. The readi
 
 Global hotkeys are off by default. When enabled, **Ctrl+Alt+0** opens the overview. **Ctrl+Alt+1** through **Ctrl+Alt+8** open CPU, GPU, memory, network, disk, battery, sensors, and Bluetooth in that order, regardless of strip order.
 
-Launch at sign-in is off by default. Enabling it adds an entry to the current user's Windows Run key. Turn it off before moving the executable.
+### Optional administrator startup
+
+Administrator startup is off by default. To use it, place `TrayLoom.exe` in a protected folder such as `C:\Program Files\TrayLoom`. Exit any running copy, launch the protected copy and turn on **Settings → Appearance → Start as administrator at sign-in**. Confirm the change and approve UAC if prompted. Only enable this for an executable you trust.
+
+- TrayLoom registers a visible `TrayLoom-<user SID>` task for your own interactive Windows sign-in. The task runs the entire monitor with elevated privileges, including on battery power. No password is stored. This requires an administrator account. Ordinary monitoring and TCP connection counts work without elevation.
+- The executable and folder must be protected against replacement by standard users. Writable directories, redirected paths and unexpected task definitions are rejected. TrayLoom never changes folder permissions for you.
+- If a previous version added a Windows Run entry, the switch offers to migrate or remove it. Migration verifies the scheduled task before removing the old entry. Cancelling keeps the old entry.
+- Replace the executable at the same path to update. To move it, exit the old copy, open the new protected copy and use the switch to repair the task. Disable the switch before deleting the executable. Repair and removal may require UAC.
+- Copies under Program Files use `%LOCALAPPDATA%\TrayLoom` for settings and optional history. To keep existing portable data, exit TrayLoom and copy `TrayLoom.ini` and, if needed, `TrayLoom.history` there before starting the protected copy.
 
 ## History and privacy
 
@@ -55,7 +63,7 @@ Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of liv
 
 Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, network, and disk rankings run on demand in their detail panels. Choose 0, 3, 5, or 8 rows, adjust the refresh interval, or group processes by name. Setting the row count to zero disables ranking queries.
 
-By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` beside the executable every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
+By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` in the settings folder every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
 
 The history file is unencrypted. When sharing TrayLoom, include the executable and the [license](LICENSE). Leave out your settings and history files.
 
@@ -96,11 +104,11 @@ Open Network with at least one ranking row enabled. This ranking covers all adap
 | Path | Purpose |
 | --- | --- |
 | `include/trayloom/` | Shared configuration, snapshots, device types, and formatting |
-| `src/main.cpp` | Single-instance startup and GPU helper entry |
+| `src/main.cpp` | Single-instance startup, GPU helper and sign-in task management entry points |
 | `src/app/` | Window lifecycle, messages, menus, and preference changes |
 | `src/core/` | Sampling schedule, alerts, settings, history, and detail cache |
 | `src/monitors/` | Hardware and network data, process rankings, and GPU helper |
-| `src/platform/` | Windows taskbar discovery and placement |
+| `src/platform/` | Windows taskbar placement, protected paths and sign-in task management |
 | `src/ui/` | Strip, detail panels, charts, and settings |
 | `resources/` | Icon, application manifest, and version resource template. CMake supplies the version. |
 | `tests/` | Unit tests, desktop interaction tests, and optional comparisons with the legacy monitor |

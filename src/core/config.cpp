@@ -1,9 +1,9 @@
 #include "config.h"
+#include "platform/paths.h"
 #include <type_traits>
 
 namespace trayloom {
 namespace {
-constexpr auto runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 template <class F> void fields(Prefs& p, F field) {
     field(L"Modules", p.mask);
     field(L"Interval", p.seconds);
@@ -42,17 +42,9 @@ template <class F> void fields(Prefs& p, F field) {
 }
 } // namespace
 
-Config::Config() {
-    wchar_t exe[32768]{};
-    GetModuleFileNameW(nullptr, exe, DWORD(std::size(exe)));
-    command = wstring(L"\"") + exe + L"\"";
-    path = exe;
-    path.resize(path.find_last_of(L'\\') + 1);
-    path += L"TrayLoom.ini";
+Config::Config() : path(dataPath(L"TrayLoom.ini")) {
 }
-
-Config::Config(wstring filename) : Config() {
-    path = std::move(filename);
+Config::Config(wstring filename) : path(std::move(filename)) {
 }
 
 Prefs Config::load() const {
@@ -60,6 +52,9 @@ Prefs Config::load() const {
     SYSTEM_POWER_STATUS power{};
     if (GetSystemPowerStatus(&power) && power.BatteryFlag != 128 && power.BatteryLifePercent <= 100)
         p.mask |= 1 << Battery;
+    UserFileAccess access;
+    if (!access || path.empty())
+        return p;
     if (GetPrivateProfileIntW(L"TrayLoom", L"Charts", 0, path.c_str())) {
         for (int i : {CPU, GPU, RAM, Battery})
             p.format[i] = Graphic;
@@ -101,6 +96,9 @@ Prefs Config::load() const {
 }
 
 bool Config::save(Prefs p) const {
+    UserFileAccess access;
+    if (!access || path.empty())
+        return false;
     wstring entries;
     fields(p, [&](const wstring& key, int value) {
         entries += key + L"=" + std::to_wstring(value);
@@ -109,22 +107,4 @@ bool Config::save(Prefs p) const {
     return WritePrivateProfileSectionW(L"TrayLoom", entries.c_str(), path.c_str()) != FALSE;
 }
 
-bool Config::startup() const {
-    wchar_t current[32768]{};
-    DWORD size = sizeof current;
-    return RegGetValueW(HKEY_CURRENT_USER, runKey, L"TrayLoom", RRF_RT_REG_SZ, nullptr, current, &size) ==
-               ERROR_SUCCESS &&
-           current == command;
-}
-
-bool Config::setStartup(bool enable) const {
-    if (!enable)
-        return startup() && RegDeleteKeyValueW(HKEY_CURRENT_USER, runKey, L"TrayLoom") == ERROR_SUCCESS;
-    DWORD size = 0;
-    auto status = RegGetValueW(HKEY_CURRENT_USER, runKey, L"TrayLoom", RRF_RT_ANY, nullptr, nullptr, &size);
-    if (status != ERROR_FILE_NOT_FOUND)
-        return startup();
-    return RegSetKeyValueW(HKEY_CURRENT_USER, runKey, L"TrayLoom", REG_SZ, command.c_str(),
-                           DWORD((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
-}
 } // namespace trayloom
