@@ -23,7 +23,7 @@ TrayLoom runs as a single unsigned executable with the C++ runtime linked static
 
 ## Using TrayLoom
 
-- **Language** — Open **Settings → Appearance** and select **ZH** or **EN** at the bottom. The change takes effect immediately. Chinese is the default. Device, process, and Wi-Fi names retain their original spelling.
+- **Language** — Open **Settings → Appearance** and select **ZH** or **EN** at the bottom. The change takes effect immediately. English is the default. Device, process, and Wi-Fi names retain their original spelling.
 - **Taskbar** — The strip starts on the left of the primary taskbar. A red dot marks uploads and a blue dot marks downloads. New installations show CPU, GPU, memory and live upload and download speeds. Enable the battery in **Settings → Modules**.
 - **Placement** — The docked strip runs as a child window of the taskbar, so it stays in place when Start opens. TrayLoom checks the available space about every three seconds and avoids system controls and the legacy monitor. If the left half is too crowded, the taskbar auto-hides, or docking is unavailable, the strip floats at the lower left of the work area. TrayLoom tries to hide during full-screen use. It injects no code into Explorer.
 - **Selection menus** — Click a device, time range, group, or setting value to open its menu. A check mark identifies the current value. Use the arrow keys and Enter to select, or Esc to cancel.
@@ -70,7 +70,7 @@ Administrator startup is off by default. To use it, place `TrayLoom.exe` or the 
 
 Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of live data and 1, 6, 12, or 24 hours of history. Longer views show one-minute averages. The table also lists minimums and maximums. Gaps indicate missing samples, for example when a counter needs a second reading or a device reports no value.
 
-Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, network, and disk rankings run on demand in their detail panels. Choose 0, 3, 5, or 8 rows, adjust the refresh interval, or group processes by name. Setting the row count to zero disables ranking queries.
+Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, network, and disk rankings run on demand in their detail panels. Processes with the same name are grouped by default. In **Settings → Sampling**, you can disable grouping, choose 0, 3, 5, or 8 rows, and adjust the refresh interval. Setting the row count to zero disables ranking queries.
 
 By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` in the settings folder every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
 

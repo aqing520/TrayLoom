@@ -303,6 +303,8 @@ try {
     SelectOption $panel 220 202 1
     Click $panel 291 122
     Click $panel 116 55
+    if (!(Get-Content $iniPath -Raw).Contains('English=1')) { throw 'Expected English by default' }
+    Click $panel 151 464
     Click $panel 253 464
     if (!(Get-Content $iniPath -Raw).Contains('English=1')) { throw 'English switch was not saved' }
     CaptureWindow $panel english-appearance
@@ -316,6 +318,8 @@ try {
     CaptureWindow $panel light-settings
     Click $panel 170 56
     Click $panel 201 102
+    $initial=Get-Content $iniPath -Raw
+    if (!$initial.Contains('Merge=1')) { throw 'Expected grouping by default' }
     Click $panel 54 274
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Expected IP and region by default' }
     SelectOption $panel 240 406 0
@@ -353,7 +357,7 @@ try {
     Send $bar 0x111 102
     if (![Win]::IsWindowVisible((StripWindow))) { throw 'Show failed' }
     $ini=Get-Content (Join-Path $dir.FullName 'TrayLoom.ini') -Raw
-    foreach ($entry in 'Modules=63','Theme=1','Interval=2','Floating=1','Style0=1','Style3=1','Position0=1','Period2=1','Padding2=4','Combined=1','Merge=1','Separator=1','GatewayTest=0','PublicIp=0') {
+    foreach ($entry in 'Modules=63','Theme=1','Interval=2','Floating=1','Style0=1','Style3=1','Position0=1','Period2=1','Padding2=4','Combined=1','Merge=0','Separator=1','GatewayTest=0','PublicIp=0') {
         if (!$ini.Contains($entry)) { throw "Missing preference $entry" }
     }
     Stats $proc | Format-List
@@ -365,6 +369,9 @@ try {
     Send $bar 0x111 101
     $panel=Window Panel
     CaptureWindow $panel english-restart
+    Click $panel 170 56
+    Click $panel 54 274
+    if (!(Get-Content $iniPath -Raw).Contains('Merge=1')) { throw 'Grouping preference did not persist' }
     Click $panel 125 55
     Click $panel 152 464
     if (!(Get-Content $iniPath -Raw).Contains('English=0')) { throw 'English did not persist across restart' }

@@ -149,12 +149,14 @@ int testConfig() {
     CHECK(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"tlc", 0, filename));
     Config config(filename);
     auto defaults = config.load();
+    CHECK(defaults.english && defaults.merge);
     CHECK(defaults.mask == 15 && !defaults.enabled(Battery));
     CHECK(defaults.enabled(Net) && defaults.format[Net] == Numeric);
     CHECK(defaults.publicIp == IpRegion && !defaults.probe);
-    constexpr wchar_t saved[] = L"Modules=39\0PublicIp=0\0Style3=1\0";
+    constexpr wchar_t saved[] = L"Modules=39\0PublicIp=0\0Style3=1\0English=0\0Merge=0\0";
     CHECK(WritePrivateProfileSectionW(L"TrayLoom", saved, filename));
     auto custom = config.load();
+    CHECK(!custom.english && !custom.merge);
     CHECK(custom.enabled(Battery) && !custom.enabled(Net) && custom.publicIp == IpOff);
     CHECK(custom.format[Net] == 1);
     CHECK(WritePrivateProfileStringW(L"TrayLoom", L"PublicIp", L"1", filename));
@@ -307,6 +309,8 @@ int testLayout() {
     CHECK(Layout(p).width == 225 && Layout(p).left[Net] == 147);
     p.cpuTemp = p.gpuTemp = false;
     CHECK(Layout(p).width == 225 && !validStyle(CPU, Extra));
+    CHECK(wstring(p.name(Net)) == L"Network");
+    p.english = false;
     CHECK(wstring(p.name(Net)) == L"网络");
     p.english = true;
     CHECK(wstring(p.name(Net)) == L"Network" && single(Snapshot{}, Bluetooth, p) == L"0");
