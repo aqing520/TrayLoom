@@ -1,6 +1,7 @@
 #include "core/alerts.h"
 #include "core/archive.h"
 #include "monitors/network.h"
+#include "platform/taskbar.h"
 #include "ui/ui.h"
 #include <cstdio>
 using namespace trayloom;
@@ -239,6 +240,21 @@ int testExpiryAndThresholds() {
 }
 
 int testPlacement() {
+    // Hidden siblings exercise both stacking orders without changing the desktop.
+    HWND parent = CreateWindowW(L"STATIC", nullptr, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);
+    CHECK(parent);
+    auto child = [parent] {
+        return CreateWindowW(L"STATIC", nullptr, WS_CHILD, 0, 0, 1, 1, parent, nullptr, nullptr, nullptr);
+    };
+    HWND shell = child(), strip = child();
+    CHECK(shell && strip);
+    constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    CHECK(SetWindowPos(shell, HWND_TOP, 0, 0, 0, 0, flags));
+    CHECK(taskbarAbove(shell, strip));
+    CHECK(SetWindowPos(strip, HWND_TOP, 0, 0, 0, 0, flags));
+    CHECK(!taskbarAbove(shell, strip));
+    CHECK(DestroyWindow(parent));
+
     RECT b{0, 0, 1200, 48};
     std::vector<RECT> busy{{380, 0, 650, 48}, {1000, 0, 1200, 48}, {400, 0, 610, 48}};
     CHECK(gapX(b, busy, 300, 6) == 6);

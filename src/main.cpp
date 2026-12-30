@@ -10,10 +10,16 @@
 
 namespace trayloom {
 namespace {
-constexpr UINT trayEvent = WM_APP + 2;
+constexpr UINT trayEvent = WM_APP + 2, foregroundChanged = WM_APP + 3;
 constexpr UINT ShowSettings = 101, Hide = 102, Quit = 103, ShowAll = 104, Suspend = 105, ShowModule = 110;
 constexpr wchar_t barClass[] = L"TrayLoom.Strip", panelClass[] = L"TrayLoom.Panel";
 constexpr wchar_t appTitle[] = L"TrayLoom";
+// Out-of-context events run on the registering UI thread. Defer layout to its message loop.
+thread_local HWND stripWindow = nullptr;
+void CALLBACK onForeground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+    if (stripWindow)
+        PostMessageW(stripWindow, foregroundChanged, 0, 0);
+}
 constexpr int seconds[] = {1, 2, 5};
 int cycle(int now, std::initializer_list<int> values) {
     auto it = std::find(values.begin(), values.end(), now);
@@ -167,6 +173,16 @@ struct App {
         RECT current{};
         if (!p.floating && shell && GetWindowRect(shell, &current) && EqualRect(&current, &b) && b.bottom - b.top >= h)
             x = gapX(b, task.busy, w, px(6));
+        // Opening Start can move Explorer above even a topmost strip. Try to recover in place
+        // first, then use the normal floating layout until the shell releases that layer.
+        if (x >= 0) {
+            auto hit = WindowFromPoint({x + w / 2, (b.top + b.bottom) / 2});
+            if (hit == shell || IsChild(shell, hit)) {
+                SetWindowPos(bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                if (taskbarAbove(shell, bar))
+                    x = -1;
+            }
+        }
         bool dock = x >= 0;
         POINT next{x < 0 ? work.left + px(6) : x, x < 0 ? work.bottom - h - px(8) : b.top + (b.bottom - b.top - h) / 2};
         if (x < 0) {
@@ -180,7 +196,7 @@ struct App {
         pos = next;
         if (paint || moved)
             drawBar();
-        if (moved || WindowFromPoint({pos.x + w / 2, pos.y + h / 2}) == shell)
+        if (moved)
             SetWindowPos(bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         positionPanel();
     }
@@ -519,6 +535,7 @@ struct App {
                 else if (hwnd == fly)
                     panel.draw(hwnd, HDC(wp), ui, p, s, cache, visit, dark());
                 return 0;
+            case foregroundChanged:
             case WM_TIMER:
                 position(false);
                 return 0;
@@ -657,12 +674,18 @@ struct App {
         addTray();
         bindKeys();
         worker.start(bar, {p, Closed, false});
+        stripWindow = bar;
+        auto hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, onForeground, 0, 0,
+                                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         SetTimer(bar, 1, 1000, nullptr);
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        stripWindow = nullptr;
+        if (hook)
+            UnhookWinEvent(hook);
         return 0;
     }
 };
