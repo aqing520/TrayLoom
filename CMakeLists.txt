@@ -27,6 +27,14 @@ add_executable(TrayLoom WIN32
     include/trayloom/model.h
     include/trayloom/network_data.h
     src/main.cpp
+    src/app/actions.cpp
+    src/app/application.cpp
+    src/app/application.h
+    src/app/menu.cpp
+    src/app/messages.cpp
+    src/app/preference_actions.cpp
+    src/app/preference_actions.h
+    src/app/window.cpp
     src/core/alerts.h
     src/core/archive.h
     src/core/config.h
@@ -83,7 +91,7 @@ install(TARGETS TrayLoom RUNTIME DESTINATION .)
 include(CTest)
 option(TRAYLOOM_SMOKE_TESTS "Run interactive tests on an unlocked Windows desktop" OFF)
 if(BUILD_TESTING)
-    add_executable(trayloom_tests tests/unit.cpp src/monitors/network.cpp)
+    add_executable(trayloom_tests tests/unit.cpp src/app/preference_actions.cpp src/monitors/network.cpp)
     target_include_directories(trayloom_tests PRIVATE src)
     target_link_libraries(trayloom_tests PRIVATE trayloom_common user32 iphlpapi ws2_32 wlanapi winhttp)
     add_test(NAME unit COMMAND trayloom_tests)

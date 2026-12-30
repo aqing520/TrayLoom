@@ -1,3 +1,4 @@
+#include "app/preference_actions.h"
 #include "core/alerts.h"
 #include "core/archive.h"
 #include "monitors/network.h"
@@ -15,6 +16,31 @@ using namespace trayloom;
         }                                                                                                              \
     } while (0)
 namespace {
+int testPreferenceActions() {
+    Prefs p;
+    applyPreference(p, GPU, Device, 2);
+    applyPreference(p, Net, Device, 17);
+    applyPreference(p, Disk, Device, 4);
+    CHECK(p.graphics == 2 && p.adapter == 17 && p.volume == 4);
+    applyPreference(p, Settings, Interval + 2, -1);
+    applyPreference(p, Settings, Period + int(Net), 10);
+    CHECK(p.period(CPU) == 5 && p.period(Net) == 10);
+    applyPreference(p, Settings, Down + 1, -1);
+    CHECK(p.order[1] == RAM && p.order[2] == GPU);
+    applyPreference(p, Settings, Up + 2, -1);
+    CHECK(p.order == Prefs{}.order);
+    applyPreference(p, Settings, PublicIp, IpRegion);
+    applyPreference(p, Settings, LanguageEn, -1);
+    applyPreference(p, Settings, Hotkeys, -1);
+    CHECK(p.publicIp == IpRegion && p.english && p.hotkeys);
+    p.mask = 1 << CPU;
+    auto before = p;
+    for (int action : {int(Up), Down + int(Count) - 1, Toggle + int(CPU), int(Startup), int(Advanced), int(Chart)})
+        applyPreference(p, Settings, action, -1);
+    CHECK(p == before);
+    return 0;
+}
+
 int testDetails() {
     auto mixed = describeCores({{0, 8}, {0, 8}, {1, 0}, {2, 0}});
     CHECK(mixed.physical == 3 && mixed.logical.size() == 4 && mixed.hybrid());
@@ -344,8 +370,8 @@ int testPlacement() {
 } // namespace
 
 int main() {
-    if (testDetails() || testSelections() || testLayout() || testHistory() || testNetworkAlerts() ||
-        testDetailCache() || testExpiryAndThresholds() || testPlacement())
+    if (testPreferenceActions() || testDetails() || testSelections() || testLayout() || testHistory() ||
+        testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() || testPlacement())
         return 1;
     puts("PASS: 255 masks, widget modes, units, deltas, 24h history, detail cache, IP expiry, dual-stack network "
          "alerts, battery and left placement");
