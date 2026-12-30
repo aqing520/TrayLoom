@@ -1,4 +1,4 @@
-# TrayLoom · 栖格
+# TrayLoom
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -8,7 +8,9 @@ TrayLoom uses C++20 and Win32. GDI draws the strip, while detail panels load Dir
 
 ## Quick start
 
-If you already have the executable, run `bin\TrayLoom.exe`. To build from source, install Visual Studio 2022 or Build Tools with the **Desktop development with C++** workload, a Windows SDK, and CMake 3.21 or later. The build script checks your PATH first, then looks for the CMake bundled with Visual Studio.
+**[Download the Windows x64 portable ZIP](https://github.com/aqing520/TrayLoom/releases/latest)**, extract it to a writable folder, and run `TrayLoom.exe`. The release includes a SHA-256 checksum.
+
+To build from source, install Visual Studio 2022 or Build Tools with the **Desktop development with C++** workload, a Windows SDK, and CMake 3.21 or later. The build script checks your PATH first, then looks for the CMake bundled with Visual Studio.
 
 Run these commands in PowerShell from the repository root.
 

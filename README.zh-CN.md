@@ -1,4 +1,4 @@
-# TrayLoom · 栖格
+# TrayLoom
 
 [English](README.md) | **简体中文**
 
@@ -6,7 +6,9 @@ Windows 11 x64 任务栏系统监控工具。使用 C++20 和 Win32 开发，任
 
 ## 快速开始
 
-已有可执行文件时，双击 `bin\TrayLoom.exe`。从源码构建需要 Visual Studio 2022 或 Build Tools、桌面 C++ 工作负载、Windows SDK 和 CMake 3.21 以上版本。脚本会先检查 PATH，再查找 Visual Studio 附带的 CMake。
+**[下载 Windows x64 便携版](https://github.com/aqing520/TrayLoom/releases/latest)**，将 ZIP 解压到可写目录，双击 `TrayLoom.exe` 即可运行。发布页同时提供 SHA-256 校验值。
+
+从源码构建需要 Visual Studio 2022 或 Build Tools、桌面 C++ 工作负载、Windows SDK 和 CMake 3.21 以上版本。脚本会先检查 PATH，再查找 Visual Studio 附带的 CMake。
 
 在项目根目录打开 PowerShell，执行
 

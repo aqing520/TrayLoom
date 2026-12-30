@@ -98,7 +98,7 @@ struct App {
         auto info = tray;
         info.uFlags = NIF_INFO;
         info.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
-        wcscpy_s(info.szInfoTitle, p.tr(L"栖格 TrayLoom", appTitle));
+        wcscpy_s(info.szInfoTitle, appTitle);
         wcsncpy_s(info.szInfo, msg.c_str(), _TRUNCATE);
         Shell_NotifyIconW(NIM_MODIFY, &info);
     }
@@ -107,7 +107,7 @@ struct App {
     Layout layout() const { return Layout(p, s.metrics[Battery].value == 100); }
     int px(int dip) const { return MulDiv(dip, dpi, 96); }
     void request() { worker.update({p, ui.page, hidden, paused, ui.alternate, ui.range, visit}); }
-    const wchar_t* panelTitle() const { return p.tr(L"栖格 · 详情", L"TrayLoom · Details"); }
+    const wchar_t* panelTitle() const { return p.tr(L"TrayLoom · 详情", L"TrayLoom · Details"); }
     void addTray(bool update = false) {
         tray.cbSize = sizeof(tray);
         tray.hWnd = bar;
@@ -116,7 +116,7 @@ struct App {
         tray.uCallbackMessage = trayEvent;
         tray.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
         wcscpy_s(tray.szTip,
-                 p.tr(L"栖格 TrayLoom · 单击设置，右键菜单", L"TrayLoom · Click for settings, right-click for menu"));
+                 p.tr(L"TrayLoom · 单击设置，右键菜单", L"TrayLoom · Click for settings, right-click for menu"));
         Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
     }
     HWND stripWindow() const { return docked ? docked : bar; }
@@ -488,7 +488,7 @@ struct App {
         AppendMenuW(menu, MF_STRING, Suspend, paused ? p.tr(L"继续采样", L"Resume") : p.tr(L"暂停采样", L"Pause"));
         AppendMenuW(menu, MF_STRING, Hide,
                     hidden ? p.tr(L"显示监控条", L"Show strip") : p.tr(L"隐藏监控条", L"Hide strip"));
-        AppendMenuW(menu, MF_STRING, Quit, p.tr(L"退出栖格", L"Quit TrayLoom"));
+        AppendMenuW(menu, MF_STRING, Quit, p.tr(L"退出 TrayLoom", L"Quit TrayLoom"));
         POINT pt{};
         GetCursorPos(&pt);
         SetForegroundWindow(owner);
