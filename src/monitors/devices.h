@@ -1,5 +1,5 @@
 #pragma once
-#include <trayloom/devices.h>
+#include <trayloom/device_data.h>
 #include <windows.h>
 #include <memory>
 

@@ -1,5 +1,5 @@
 #pragma once
-#include <trayloom/network.h>
+#include <trayloom/network_data.h>
 #include <memory>
 #include <string_view>
 #include <utility>

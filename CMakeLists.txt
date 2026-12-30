@@ -22,10 +22,10 @@ target_compile_options(trayloom_common INTERFACE
 configure_file(resources/trayloom.rc.in trayloom.rc @ONLY)
 add_executable(TrayLoom WIN32
     include/trayloom/caption.h
-    include/trayloom/devices.h
+    include/trayloom/device_data.h
     include/trayloom/format.h
     include/trayloom/model.h
-    include/trayloom/network.h
+    include/trayloom/network_data.h
     src/main.cpp
     src/core/alerts.h
     src/core/archive.h

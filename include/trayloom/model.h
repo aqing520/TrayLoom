@@ -6,8 +6,8 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <trayloom/devices.h>
-#include <trayloom/network.h>
+#include <trayloom/device_data.h>
+#include <trayloom/network_data.h>
 
 namespace trayloom {
 using std::wstring;
