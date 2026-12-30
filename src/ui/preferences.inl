@@ -7,8 +7,9 @@ void toggle(int id, int x, int y, int w, const wchar_t* title, bool enabled) {
 }
 void option(int id, int y, const wstring& title, const wstring& value) {
     control(id, 11, y, 300, 32);
-    text(title, 17, y + 16.f, 185, 13, c.text);
-    text(value + L"  ›", 183, y + 16.f, 122, 13, c.text, right, true);
+    text(title, 17, y + 16.f, 158, 13, c.text);
+    text(value, 177, y + 16.f, 110, 13, c.text, right, true);
+    text(L"\xe70d", 291, y + 16.f, 16, 10, c.muted, center, false, true);
 }
 void choices(int id, int y, const wchar_t* title, std::array<const wchar_t*, 3> labels, int selected) {
     text(title, 17, y + 14.f, 78, 13, c.text);
@@ -53,7 +54,7 @@ void settings() {
             if (n + 1 < Count)
                 button(Down + n, 277, y, 31, 33, L"↓");
         }
-        note = tr(L"点选切换，监控条同步预览。至少保留一项。", L"Changes are live. Keep at least one module on.");
+        note = tr(L"点击数值展开选项，至少保留一个模块。", L"Click a value to choose. Keep one module on.");
         button(ToDashboard, 98, 457, 126, 30, tr(L"查看系统概览  ›", L"Overview  ›"));
     } else if (ui.tab == 1) {
         choices(ThemeChoice, 93, tr(L"外观", L"Appearance"),
@@ -91,8 +92,10 @@ void settings() {
         option(Units, 291, tr(L"网络速率单位", L"Network speed unit"), prefs.bits ? L"bit/s" : L"B/s");
         toggle(Reverse, 11, 324, 300, tr(L"下载速度在上", L"Show download first"), prefs.reverse);
         toggle(Probe, 11, 357, 300, tr(L"网络详情：检测本地网关延迟", L"Network: ping the local gateway"), prefs.probe);
-        toggle(PublicIp, 11, 390, 300, tr(L"网络详情：向 ipify 查询公网 IP", L"Network: get public IP from ipify"),
-               prefs.publicIp);
+        option(PublicIp, 390, tr(L"公网 IP 查询", L"Public IP lookup"),
+               prefs.publicIp == IpRegion ? tr(L"IP 和地区", L"IP and region")
+               : prefs.publicIp == IpOnly ? tr(L"仅 IP", L"IP only")
+                                          : tr(L"关闭", L"Off"));
         note = tr(L"仅打开网络详情时才会发送所选检测请求", L"Requests run only in the network panel.");
         toggle(SaveMinutes, 11, 456, 189, tr(L"保存 24 小时分钟历史", L"Save 24 h of history"), prefs.archive);
         button(Pause, 207, 458, 100, 28, ui.paused ? tr(L"继续采样", L"Resume") : tr(L"暂停采样", L"Pause"), true);

@@ -65,6 +65,8 @@ struct Config {
             else
                 value = v;
         });
+        if (p.publicIp != IpOnly && p.publicIp != IpRegion)
+            p.publicIp = IpOff;
         p.mask &= (1 << Count) - 1;
         if (!p.mask)
             p.mask = 15;

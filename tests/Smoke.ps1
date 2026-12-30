@@ -24,6 +24,7 @@ public static class Win {
  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpi);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, int flags);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint flags);
  [DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr p, [Out] byte[] buf, int size);
  public static double PrivateWS(IntPtr p) {
@@ -81,6 +82,33 @@ function Click($h,$x,$y) {
     $scale=if ($isStrip) { [Win]::GetDpiForWindow($h)/96 } else { ($r.r-$r.l)/322 }
     $l=[int]($x*$scale)+65536*[int]($y*$scale)
     Send $h 0x201 1 $l; Send $h 0x202 0 $l
+}
+function SelectOption($h,$x,$y,[int]$index) {
+    $r=Bounds $h
+    $scale=($r.r-$r.l)/322
+    $l=[int]($x*$scale)+65536*[int]($y*$scale)
+    Send $h 0x201 1 $l
+    # TrackPopupMenu runs a nested message loop until a choice or Esc.
+    [void][Win]::PostMessage($h,0x202,[intptr]::Zero,[intptr]$l)
+    $owner=0
+    for ($i=0; $i -lt 50; $i++) {
+        Start-Sleep -Milliseconds 40
+        $popup=[Win]::FindWindow('#32768',[intptr]::Zero)
+        if ($popup -eq [intptr]::Zero) { continue }
+        [void][Win]::GetWindowThreadProcessId($popup,[ref]$owner)
+        if ($owner -eq $proc.Id -and [Win]::IsWindowVisible($popup)) { break }
+    }
+    if ($i -eq 50) { throw "Menu did not open at $x,$y" }
+    $keys=if ($index -lt 0) { 27 } else { @(40)*($index+1)+@(13) }
+    foreach ($key in $keys) {
+        [void][Win]::PostMessage($h,0x100,[intptr]$key,[intptr]::Zero)
+        Start-Sleep -Milliseconds 50
+    }
+    Start-Sleep -Milliseconds 180
+    if ([Win]::IsWindowVisible($popup)) {
+        [void][Win]::PostMessage($h,0x100,[intptr]27,[intptr]::Zero)
+        throw "Menu did not dismiss at $x,$y"
+    }
 }
 function CaptureWindow($h,$name) {
     $isStrip=$h -eq $bar
@@ -178,7 +206,7 @@ try {
     Start-Sleep -Milliseconds 2600
     $panel=Window Panel
     CaptureWindow $panel cpu
-    Click $panel 256 183
+    SelectOption $panel 256 183 1
     CaptureWindow $panel history
     Click $panel 160 555
     CaptureWindow $panel samples
@@ -224,7 +252,7 @@ try {
             $again=Bounds (Window Panel)
             if ($again.b-$again.t -ne $compact.b-$compact.t) { throw 'Network retained expanded state after reopening' }
         }
-        if ($n -eq 4) { Click $panel 67 273; Start-Sleep -Milliseconds 1500; CaptureWindow $panel volume }
+        if ($n -eq 4) { SelectOption $panel 67 273 1; Start-Sleep -Milliseconds 1500; CaptureWindow $panel volume }
     }
     Send $bar 0x111 104
     $panel=Window Panel
@@ -236,10 +264,10 @@ try {
     CaptureWindow $panel settings
     Click $panel 40 281
     if ($mask -eq 15) { Click $panel 40 319 }
-    Click $panel 120 122
-    Click $panel 120 242
-    Click $panel 178 202
-    Click $panel 220 202
+    SelectOption $panel 120 122 1
+    SelectOption $panel 120 242 1
+    SelectOption $panel 178 202 1
+    SelectOption $panel 220 202 1
     Click $panel 291 122
     Click $panel 116 55
     Click $panel 253 464
@@ -256,6 +284,11 @@ try {
     Click $panel 194 56
     Click $panel 201 102
     Click $panel 54 274
+    SelectOption $panel 240 406 -1
+    if (!(Get-Content $iniPath -Raw).Contains('PublicIp=0')) { throw 'Esc changed the lookup mode' }
+    SelectOption $panel 240 406 2
+    if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Region lookup was not selected' }
+    SelectOption $panel 240 406 0
     CaptureWindow $panel sampling
     Click $panel 270 56
     CaptureWindow $panel alerts

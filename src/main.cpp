@@ -1,6 +1,6 @@
 #include "core/worker.h"
 #include "monitors/gpu.h"
-#include "ui/ui.h"
+#include "ui/selection.h"
 #include "core/config.h"
 #include "core/alerts.h"
 #include <windowsx.h>
@@ -15,18 +15,6 @@ constexpr UINT ShowSettings = 101, Hide = 102, Quit = 103, ShowAll = 104, Suspen
 constexpr wchar_t barClass[] = L"TrayLoom.Strip", panelClass[] = L"TrayLoom.Panel";
 constexpr wchar_t appTitle[] = L"TrayLoom";
 constexpr int seconds[] = {1, 2, 5};
-int cycle(int now, std::initializer_list<int> values) {
-    auto it = std::find(values.begin(), values.end(), now);
-    return it == values.end() || ++it == values.end() ? *values.begin() : *it;
-}
-template <class T> int nextDevice(int value, const std::vector<T>& list) {
-    if (list.empty())
-        return 0;
-    if (!value)
-        return int(list.front());
-    auto it = std::find(list.begin(), list.end(), T(value));
-    return it == list.end() || ++it == list.end() ? 0 : int(*it);
-}
 bool systemDark() {
     DWORD light = 0, cb = sizeof(light);
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -271,6 +259,40 @@ struct App {
             drawBar();
         request();
     }
+    int choose(int id, Selection options) {
+        auto it = std::find_if(ui.controls.begin(), ui.controls.end(), [id](auto& c) { return c.action == id; });
+        if (it == ui.controls.end() || menuOpen)
+            return -1;
+        RECT bounds{};
+        if (!GetWindowRect(fly, &bounds))
+            return -1;
+        int x = bounds.left + MulDiv(it->box.right, flyWidth, panelWidth);
+        int y = bounds.top + MulDiv(it->box.bottom, flyWidth, panelWidth);
+        HMENU popup = CreatePopupMenu();
+        if (!popup)
+            return -1;
+        UINT command = 0;
+        for (auto& [value, label] : options.items) {
+            // Device names can contain menu mnemonic and shortcut characters.
+            wstring escaped;
+            for (auto ch : label) {
+                if (ch == L'&')
+                    escaped += ch;
+                escaped += ch < L' ' ? L' ' : ch;
+            }
+            AppendMenuW(popup, MF_STRING | (value == options.current ? MF_CHECKED : 0), ++command, escaped.c_str());
+        }
+        auto original = fly;
+        auto generation = visit;
+        menuOpen = true;
+        UINT result = TrackPopupMenu(popup, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY, x, y, 0, fly, nullptr);
+        menuOpen = false;
+        DestroyMenu(popup);
+        if (!result || result > options.items.size() || original != fly || generation != visit)
+            return -1;
+        int value = options.items[result - 1].first;
+        return value == options.current ? -1 : value;
+    }
     void action(int id) {
         if (id == None || id == Chart)
             return;
@@ -288,6 +310,13 @@ struct App {
             else
                 open(anchor);
             return;
+        }
+        int value = -1;
+        auto options = selectionFor(id, p, ui, cache.display(ui.page, p, s));
+        if (!options.items.empty()) {
+            value = choose(id, std::move(options));
+            if (value < 0)
+                return;
         }
         Prefs old = p;
         if (id == LanguageZh || id == LanguageEn) {
@@ -318,13 +347,12 @@ struct App {
             return;
         }
         if (id == Range) {
-            ui.range = (ui.range + 1) % int(std::size(spans));
+            ui.range = value;
             ui.cursor = -1;
             request();
         }
-        if (id == More) {
-            ++ui.more;
-        }
+        if (id == More && value >= 0)
+            ui.more = value;
         if (id == Advanced && ui.page == Net && !ui.table) {
             ui.showIPv6 = !ui.showIPv6;
             ui.more = 0;
@@ -348,13 +376,13 @@ struct App {
         }
         if (id == Device) {
             if (ui.page == GPU)
-                p.graphics = p.graphics >= int(s.gpuNames.size()) ? 0 : p.graphics + 1;
+                p.graphics = value;
             if (ui.page == Net) {
-                p.adapter = nextDevice(p.adapter, s.net.ids);
+                p.adapter = value;
                 ui.more = 0;
             }
             if (ui.page == Disk)
-                p.volume = nextDevice(p.volume, s.disk.volumes);
+                p.volume = value;
         }
         if (id == LaunchDrive && p.volume == s.volume && s.disk.drive.size() >= 2 && s.disk.drive[0] >= L'A' &&
             s.disk.drive[0] <= L'Z' && s.disk.total > 0) {
@@ -370,34 +398,21 @@ struct App {
         for (int i = 0; i < Count; ++i) {
             if (id == Toggle + i)
                 p.toggle(i);
-            if (id == Style + i) {
-                do
-                    p.format[i] = (p.format[i] + 1) % int(FormatCount);
-                while (!validStyle(i, p.format[i]));
-            }
-            if (id == Period + i) {
-                auto& v = p.intervals[i];
-                for (int t : frequencies)
-                    if (t > v && t >= minimumPeriod(i)) {
-                        v = t;
-                        break;
-                    }
-                if (v == old.intervals[i])
-                    v = 0;
-            }
+            if (id == Style + i)
+                p.format[i] = value;
+            if (id == Period + i)
+                p.intervals[i] = value;
             if (id == Padding + i)
-                p.padding[i] = cycle(p.padding[i], {0, 4, 8, 12, 16});
+                p.padding[i] = value;
             if (id == Up + i && i > 0)
                 std::swap(p.order[i], p.order[i - 1]);
             if (id == Down + i && i + 1 < Count)
                 std::swap(p.order[i], p.order[i + 1]);
             if (id == Alert + i)
-                p.alerts[i] = i == Net                         ? !p.alerts[i]
-                              : i == Battery || i == Bluetooth ? cycle(p.alerts[i], {0, 10, 15, 20, 25, 30})
-                                                               : cycle(p.alerts[i], {0, 70, 75, 80, 85, 90, 95, 100});
+                p.alerts[i] = value;
         }
         if (id == HighBattery)
-            p.highBattery = cycle(p.highBattery, {0, 75, 80, 85, 90, 95, 100});
+            p.highBattery = value;
         if (id == CpuSensor)
             p.cpuTemp = !p.cpuTemp;
         if (id == GpuSensor)
@@ -407,27 +422,27 @@ struct App {
         if (id == Join)
             p.combined = !p.combined;
         if (id == Gap)
-            p.gap = cycle(p.gap, {0, 2, 4, 6, 8, 12});
+            p.gap = value;
         if (id == Separator)
             p.separator = !p.separator;
         if (id == Rows)
-            p.rows = cycle(p.rows, {0, 3, 5, 8});
+            p.rows = value;
         if (id == RankInterval)
-            p.rankSeconds = cycle(p.rankSeconds, {1, 2, 5, 10, 15});
+            p.rankSeconds = value;
         if (id == Merge)
             p.merge = !p.merge;
         if (id == Cores)
             p.cores = !p.cores;
         if (id == Units)
-            p.bits = !p.bits;
+            p.bits = value != 0;
         if (id == Reverse)
             p.reverse = !p.reverse;
         if (id == Probe)
             p.probe = !p.probe;
         if (id == PublicIp)
-            p.publicIp = !p.publicIp;
+            p.publicIp = value;
         if (id == Fahrenheit)
-            p.fahrenheit = !p.fahrenheit;
+            p.fahrenheit = value != 0;
         if (id == HideFull)
             p.hideFull = !p.hideFull;
         if (id == Hotkeys) {

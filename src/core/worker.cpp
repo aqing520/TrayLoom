@@ -173,8 +173,9 @@ struct Sampler {
             s.net.probeTime = 0;
             s.net.status = {};
         }
-        if (!p.publicIp && prior.prefs.publicIp) {
+        if (p.publicIp != prior.prefs.publicIp) {
             s.net.publicIp.clear();
+            s.net.country.clear();
             s.net.publicExpires = 0;
             s.net.publicStatus = {};
         }
@@ -282,7 +283,7 @@ struct Sampler {
         if (!active[Disk])
             disk.close();
         if (!active[Net] || r.paused)
-            network.hide(p.publicIp && !changedNet);
+            network.hide(p.publicIp && !changedNet && p.publicIp == prior.prefs.publicIp);
         if (take[CPU]) {
             s.cores.clear();
             s.kernel = s.ghz = missing;

@@ -140,7 +140,11 @@ struct View {
     }
     void button(int id, int x, int y, int w, int h, const wstring& label, bool fill = false, bool bold = false) {
         control(id, x, y, w, h, fill);
-        text(label, float(x), y + h / 2.f, float(w), 12, bold || fill ? c.text : c.muted, center, bold);
+        bool dropdown = id == Range || id == More || id == Device;
+        if (dropdown)
+            text(L"\xe70d", float(x + w - 20), y + h / 2.f, 16, 10, c.muted, center, false, true);
+        text(label, float(x), y + h / 2.f, float(w - (dropdown ? 21 : 0)), 12, bold || fill ? c.text : c.muted, center,
+             bold);
     }
     void header() {
         bool settings = m == Settings;

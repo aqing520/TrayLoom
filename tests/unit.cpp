@@ -2,7 +2,7 @@
 #include "core/archive.h"
 #include "monitors/network.h"
 #include "platform/taskbar.h"
-#include "ui/ui.h"
+#include "ui/selection.h"
 #include <cstdio>
 using namespace trayloom;
 #define CHECK(x)                                                                                                       \
@@ -13,6 +13,41 @@ using namespace trayloom;
         }                                                                                                              \
     } while (0)
 namespace {
+int testSelections() {
+    Prefs p;
+    PanelState ui;
+    Frame frame;
+    auto menu = [&](int id) { return selectionFor(id, p, ui, frame); };
+    for (int i = 0; i < Count; ++i) {
+        auto styles = menu(Style + i);
+        for (auto& [value, label] : styles.items)
+            CHECK(validStyle(i, value) && !label.empty());
+        auto periods = menu(Period + i);
+        CHECK(periods.items.front().first == 0 && periods.items[1].first == minimumPeriod(i));
+    }
+    CHECK(menu(Range).items.size() == std::size(spans));
+    CHECK(menu(PublicIp).items.back().first == IpRegion);
+    CHECK(menu(Alert + int(Battery)).items.back().first == 30);
+    p.fahrenheit = true;
+    CHECK(menu(Alert + int(Sensors)).items[1].second == L"158 °F");
+    p.english = true;
+    CHECK(menu(Rows).items[2].second == L"5 rows");
+    ui.page = Net;
+    frame.net.adapters = {{8, L"A & B"}, {23, L"Wi-Fi"}};
+    p.adapter = 23;
+    CHECK(menu(Device).current == 23 && menu(Device).items[2].first == 23);
+    frame.net.dns.v6 = {L"::1", L"::2"};
+    CHECK(menu(More).items.empty());
+    ui.showIPv6 = true;
+    CHECK(menu(More).items.size() == 2);
+    ui.page = Disk;
+    frame.disk.volumes = {3, 6};
+    CHECK(menu(Device).items.back().second == L"F:");
+    ui.page = GPU;
+    frame.gpuNames = {L"Test GPU"};
+    CHECK(menu(Device).items.back().first == 1);
+    return 0;
+}
 int testLayout() {
     Prefs p;
     PanelState panel;
@@ -220,9 +255,21 @@ int testDetailCache() {
 
 int testExpiryAndThresholds() {
     PublicIpCache ip;
-    ip.complete(L"192.0.2.8", 1000);
+    auto a = parsePublicAddress("fl=test\r\nip=192.0.2.8\r\nloc=JP\r\n", IpRegion);
+    CHECK(a.ip == L"192.0.2.8" && a.country == L"JP");
+    CHECK(parsePublicAddress("loc=CN\nip=2001:db8::1", IpRegion).country == L"CN");
+    CHECK(parsePublicAddress("loc=JP\nip=garbage", IpRegion).country.empty());
+    CHECK(parsePublicAddress("ip=192.0.2.1\nip=192.0.2.2", IpRegion).ip.empty());
+    CHECK(parsePublicAddress("192.0.2.1", IpOff).ip.empty());
+    CHECK(parsePublicAddress("192.0.2.1\n", IpOnly).ip == L"192.0.2.1");
+    for (auto code : {"XX", "T1", "cn", "USA", ""}) {
+        auto b = parsePublicAddress(std::string("ip=192.0.2.1\nloc=") + code, IpRegion);
+        CHECK(!b.ip.empty() && b.country.empty());
+    }
+    ip.complete(a, 1000);
     CHECK(ip.valid(300999) && !ip.valid(301000) && ip.retry == 301000);
-    ip.complete(L"", 301000);
+    ip.complete({}, 301000);
+    CHECK(ip.address.country.empty());
     CHECK(!ip.valid(301001) && ip.retry == 361000);
     Threshold t;
     CHECK(!t.crossed(1000, true, true) && !t.crossed(10999, true, true) && t.crossed(11000, true, true));
@@ -264,8 +311,8 @@ int testPlacement() {
 } // namespace
 
 int main() {
-    if (testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() ||
-        testPlacement())
+    if (testSelections() || testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() ||
+        testExpiryAndThresholds() || testPlacement())
         return 1;
     puts("PASS: 255 masks, widget modes, units, deltas, 24h history, detail cache, IP expiry, dual-stack network "
          "alerts, battery and left placement");

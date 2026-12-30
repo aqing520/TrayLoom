@@ -54,10 +54,10 @@ void processorDetails() {
         percent(s.averages[0], 1) + L"   " + percent(s.averages[1], 1) + L"   " + percent(s.averages[2], 1), 367);
     text(tr(L"按已有采样计算，不足时长不补点", L"Based on available samples only"), 15, 389, 292, 11, c.muted, center);
 }
-void ipField(const wchar_t* key, const wstring& value, float y) {
+void ipField(const wchar_t* key, const wstring& value, float y, float width = 219) {
     text(key, 17, y, 63, 12, c.muted);
-    constexpr float x = 86, width = 219;
-    if (value.size() < 25) {
+    constexpr float x = 86;
+    if (value.size() < 25 && width == 219) {
         text(value.empty() ? L"—" : value, x, y, width, 12, c.text, right);
         return;
     }
@@ -78,8 +78,8 @@ void ipField(const wchar_t* key, const wstring& value, float y) {
 void networkDetails() {
     auto& n = s.net;
     auto label = prefs.adapter ? tr(L"接口 ", L"Interface ") + num(prefs.adapter) : tr(L"自动汇总", L"All active");
-    button(Device, 14, 261, 294, 26,
-           label + L"  ·  " + (n.adapter.empty() ? tr(L"未连接", L"Offline") : n.adapter) + L"  ›", true);
+    button(Device, 14, 261, 294, 26, label + L"  ·  " + (n.adapter.empty() ? tr(L"未连接", L"Offline") : n.adapter),
+           true);
     ipField(tr(L"链路速率", L"Link speed"), n.link, 306);
     struct AddressRow {
         const wchar_t* key;
@@ -105,12 +105,17 @@ void networkDetails() {
     ipField(tr(L"物理地址", L"MAC"), n.mac, y);
     bool valid = prefs.publicIp && n.publicExpires > GetTickCount64();
     bool hidePublicV6 = !ui.showIPv6 && n.publicIp.find(L':') != wstring::npos;
+    bool badge = valid && prefs.publicIp == IpRegion && !n.country.empty();
+    if (badge) {
+        box(278, y + 13, 27, 18, 5, c.selected);
+        text(n.country, 278, y + 22, 27, 11, c.text, center, true);
+    }
     ipField(tr(L"公网 IP", L"Public IP"),
             !prefs.publicIp ? tr(L"未启用", L"Off")
             : !valid        ? (n.publicStatus.empty() ? L"—" : n.publicStatus.get(prefs.english))
             : hidePublicV6  ? tr(L"IPv6 · 见高级信息", L"IPv6 · See Advanced")
                             : n.publicIp,
-            y + 22);
+            y + 22, badge ? 185.f : 219.f);
     ipField(tr(L"延迟 / 抖动", L"RTT / jitter"),
             prefs.probe ? num(n.latency, 1, L" ms") + L" / " + num(n.jitter, 1, L" ms") : tr(L"未启用", L"Off"),
             y + 44);
@@ -141,7 +146,7 @@ void networkDetails() {
     }
     int footer = ui.height(prefs) - 32;
     if (pages > 1)
-        button(More, 12, footer, 90, 25, tr(L"地址  ", L"IPs  ") + num(page + 1) + L"/" + num(pages) + L"  ›");
+        button(More, 12, footer, 90, 25, tr(L"地址  ", L"IPs  ") + num(page + 1) + L"/" + num(pages));
     control(Advanced, 220, footer, 92, 25, ui.showIPv6);
     text(tr(L"高级信息", L"Advanced"), 222, footer + 12.5f, 69, 12, c.text, center);
     text(ui.showIPv6 ? L"\xe70d" : L"\xe70e", 291, footer + 12.5f, 16, 10, c.text, center, false, true);
@@ -150,7 +155,7 @@ void diskDetails() {
     auto& d = s.disk;
     button(Device, 14, 261, 210, 26,
            (prefs.volume ? tr(L"卷读写  ", L"Volume I/O  ") : tr(L"全盘读写  /  容量  ", L"All I/O  /  Space  ")) +
-               (d.drive.empty() ? tr(L"离线", L"Offline") : d.drive) + L"  ›",
+               (d.drive.empty() ? tr(L"离线", L"Offline") : d.drive),
            true);
     if (!d.drive.empty())
         button(LaunchDrive, 226, 261, 82, 26, tr(L"打开卷", L"Open drive"));
@@ -203,7 +208,7 @@ void sensors() {
         for (int i = first; i < std::min(first + 3, n); ++i)
             row(t.extra[i].first, t.extra[i].second, 400.f + (i - first) * 23);
         if (n > 3)
-            button(More, 14, 474, 84, 25, tr(L"下一组  ›", L"More  ›"));
+            button(More, 14, 474, 84, 25, num(first / 3 + 1) + L" / " + num((n + 2) / 3));
     }
 }
 void bluetooth() {
@@ -223,7 +228,7 @@ void bluetooth() {
         text(d.connected ? percent(d.battery) : L"—", 245, y, 60, 13, c.text, right, true);
     }
     if (n > 5)
-        button(More, 14, 432, 84, 25, tr(L"下一组  ›", L"More  ›"));
+        button(More, 14, 432, 84, 25, num(first / 5 + 1) + L" / " + num((n + 4) / 5));
 }
 void detailPage() {
     overview();
@@ -242,7 +247,7 @@ void detailPage() {
         case GPU:
             button(Device, 14, 300, 294, 27,
                    (prefs.graphics ? L"GPU " + num(s.gpuIndex) : tr(L"自动", L"Auto")) + L"  ·  " +
-                       (s.gpuName.empty() ? tr(L"无设备", L"No GPU") : s.gpuName) + L"  ›",
+                       (s.gpuName.empty() ? tr(L"无设备", L"No GPU") : s.gpuName),
                    true);
             row(tr(L"核心频率", L"Core clock"), num(s.mhz, 0, L" MHz"), 345);
             row(tr(L"显存容量", L"VRAM capacity"), gib(s.vramTotal), 368);

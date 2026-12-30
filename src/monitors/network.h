@@ -1,21 +1,28 @@
 #pragma once
 #include <trayloom/network.h>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 namespace trayloom {
+struct PublicAddress {
+    std::wstring ip, country;
+};
+PublicAddress parsePublicAddress(std::string_view body, int mode);
+
 struct PublicIpCache {
-    std::wstring ip;
+    PublicAddress address;
     unsigned long long expires = 0, retry = 0;
-    void complete(std::wstring value, unsigned long long now) {
-        if (value.empty()) {
+    void complete(PublicAddress value, unsigned long long now) {
+        address = std::move(value);
+        if (address.ip.empty()) {
+            expires = 0;
             retry = now + 60000;
         } else {
-            ip = std::move(value);
             retry = expires = now + 300000;
         }
     }
-    bool valid(unsigned long long now) const { return now < expires && !ip.empty(); }
+    bool valid(unsigned long long now) const { return now < expires && !address.ip.empty(); }
 };
 
 class NetworkProbe {
@@ -25,7 +32,7 @@ class NetworkProbe {
   public:
     NetworkProbe();
     ~NetworkProbe();
-    NetworkData read(unsigned selectedIfIndex, bool detail, bool alerts, bool testGateway, bool lookupPublicIp,
+    NetworkData read(unsigned selectedIfIndex, bool detail, bool alerts, bool testGateway, int ipMode,
                      unsigned long long now);
     void hide(bool keepPublic);
     bool pending() const;

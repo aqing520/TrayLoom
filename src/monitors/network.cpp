@@ -310,18 +310,19 @@ bool usedAdapter(HINTERNET request, ULONG64 luid) {
     return !GetUnicastIpAddressEntry(&row);
 }
 
-wstring publicAddress(ULONG64 selected, std::stop_token stop) {
+PublicAddress publicAddress(ULONG64 selected, int mode, std::stop_token stop) {
     using Http = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
     Http session(WinHttpOpen(nullptr, WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0), WinHttpCloseHandle);
     DWORD attempts = 1;
     if (!session || !WinHttpSetTimeouts(session.get(), 1500, 2000, 1500, 2000) ||
         !WinHttpSetOption(session.get(), WINHTTP_OPTION_CONNECT_RETRIES, &attempts, sizeof attempts))
         return {};
-    Http connection(WinHttpConnect(session.get(), L"api64.ipify.org", INTERNET_DEFAULT_HTTPS_PORT, 0),
-                    WinHttpCloseHandle);
+    const auto host = mode == IpRegion ? L"www.cloudflare.com" : L"api64.ipify.org";
+    const auto path = mode == IpRegion ? L"/cdn-cgi/trace" : L"/";
+    Http connection(WinHttpConnect(session.get(), host, INTERNET_DEFAULT_HTTPS_PORT, 0), WinHttpCloseHandle);
     if (!connection)
         return {};
-    Http request(WinHttpOpenRequest(connection.get(), L"GET", L"/", nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE),
+    Http request(WinHttpOpenRequest(connection.get(), L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE),
                  WinHttpCloseHandle);
     DWORD disable = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_COOKIES;
     if (!request || !WinHttpSetOption(request.get(), WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof disable) ||
@@ -333,25 +334,53 @@ wstring publicAddress(ULONG64 selected, std::stop_token stop) {
                              &size, nullptr) ||
         code != 200 || (selected && !usedAdapter(request.get(), selected)))
         return {};
-    char buf[64];
+    char buf[2048];
     DWORD used = 0;
     for (int i = 0; i < 4 && used < sizeof buf && !stop.stop_requested(); ++i) {
         DWORD got = 0;
         if (!WinHttpReadData(request.get(), buf + used, DWORD(sizeof buf) - used, &got))
             return {};
         if (!got)
-            return parseIp(buf, used);
+            return parsePublicAddress({buf, used}, mode);
         used += got;
     }
     return {};
 }
 
 struct Public {
-    wstring ip;
+    PublicAddress address;
     Ms time = 0;
 };
 
 } // namespace
+
+PublicAddress parsePublicAddress(std::string_view body, int mode) {
+    if (mode == IpOnly)
+        return {parseIp(body.data(), body.size()), {}};
+    if (mode != IpRegion || body.find('\0') != body.npos)
+        return {};
+    PublicAddress result;
+    while (!body.empty()) {
+        auto end = body.find('\n');
+        auto line = body.substr(0, end);
+        body.remove_prefix(end == body.npos ? body.size() : end + 1);
+        if (line.ends_with('\r'))
+            line.remove_suffix(1);
+        if (line.starts_with("ip=")) {
+            if (!result.ip.empty())
+                return {};
+            result.ip = parseIp(line.data() + 3, line.size() - 3);
+            if (result.ip.empty())
+                return {};
+        } else if (line.starts_with("loc=")) {
+            auto code = line.substr(4);
+            if (code.size() == 2 && code != "XX" && code != "ZZ" &&
+                code.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") == code.npos)
+                result.country.assign(code.begin(), code.end());
+        }
+    }
+    return result.ip.empty() ? PublicAddress{} : result;
+}
 
 struct NetworkProbe::State {
     struct Interface {
@@ -366,6 +395,7 @@ struct NetworkProbe::State {
     Ms nextEcho = 0;
     Job<Local> details;
     Job<Public> lookup;
+    int ipMode = IpOff;
     Local local;
     PublicIpCache external;
     bool showing = false, lookupEnabled = false;
@@ -386,7 +416,8 @@ struct NetworkProbe::State {
             if (r.OperStatus != IfOperStatusUp || flags.FilterInterface || flags.EndPointInterface ||
                 r.Type == IF_TYPE_SOFTWARE_LOOPBACK || !r.InterfaceIndex)
                 continue;
-            out.ids.push_back(r.InterfaceIndex);
+            if (detail)
+                out.adapters.emplace_back(r.InterfaceIndex, r.Alias);
             bool hardware = flags.HardwareInterface && r.Type != IF_TYPE_TUNNEL;
             bool include = index ? index == r.InterfaceIndex : hardware;
             auto& entry = interfaces[r.InterfaceLuid.Value];
@@ -421,7 +452,7 @@ struct NetworkProbe::State {
                     append(out.link, L"↑ " + tx);
             }
         }
-        std::sort(out.ids.begin(), out.ids.end());
+        std::sort(out.adapters.begin(), out.adapters.end());
         std::sort(ids.begin(), ids.end());
         if (valid) {
             out.down = sum.in * 1000. / (now - last);
@@ -456,7 +487,7 @@ struct NetworkProbe::State {
         }
         Public result;
         if (lookup.take(result)) {
-            external.complete(std::move(result.ip), result.time);
+            external.complete(std::move(result.address), result.time);
             lookup.due = result.time + 60000;
         }
         if (showing && !active.empty()) {
@@ -486,11 +517,12 @@ struct NetworkProbe::State {
             }
             if (lookupEnabled) {
                 if (now >= external.retry)
-                    lookup.start(now, 60000, [id = selected ? active.front() : 0](std::stop_token stop) {
-                        auto ip = publicAddress(id, stop);
+                    lookup.start(now, 60000, [id = selected ? active.front() : 0, mode = ipMode](std::stop_token stop) {
+                        auto ip = publicAddress(id, mode, stop);
                         return Public{std::move(ip), GetTickCount64()};
                     });
-                out.publicIp = external.valid(now) ? external.ip : L"";
+                out.publicIp = external.valid(now) ? external.address.ip : L"";
+                out.country = external.valid(now) ? external.address.country : L"";
                 out.publicExpires = external.expires;
                 out.publicStatus = {};
                 if (out.publicIp.empty())
@@ -542,8 +574,7 @@ void NetworkProbe::collect(NetworkData& out, Ms now) {
     state->collect(out, now);
 }
 
-NetworkData NetworkProbe::read(unsigned index, bool detail, bool alerts, bool testGateway, bool lookupPublicIp,
-                               Ms now) {
+NetworkData NetworkProbe::read(unsigned index, bool detail, bool alerts, bool testGateway, int ipMode, Ms now) {
     auto& s = *state;
     NetworkData out;
     auto ids = s.counters(out, index, detail || alerts, now);
@@ -551,8 +582,11 @@ NetworkData NetworkProbe::read(unsigned index, bool detail, bool alerts, bool te
     bool show = (detail || alerts) && !ids.empty();
     if (changed)
         s.clearLocal();
-    if (changed || !lookupPublicIp)
+    if (changed || ipMode != s.ipMode) {
         s.clearPublic();
+        s.lookup.due = 0;
+    }
+    s.ipMode = ipMode;
     if ((!show && s.showing) || s.testing != (detail && testGateway)) {
         s.details.cancel();
         s.details.due = 0;
@@ -564,7 +598,7 @@ NetworkData NetworkProbe::read(unsigned index, bool detail, bool alerts, bool te
     out.interfaces = s.active;
     s.showing = show;
     s.testing = detail && testGateway;
-    s.lookupEnabled = detail && lookupPublicIp;
+    s.lookupEnabled = detail && ipMode != IpOff;
     // Closing a panel stops new requests. A request already sent may finish
     // and populate the cache, even if the next read is in the background.
     s.collect(out, now);

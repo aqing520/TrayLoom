@@ -38,7 +38,8 @@ struct Prefs {
     int gap = 0, rows = 5, rankSeconds = 2, volume = 0, adapter = 0, graphics = 0, highBattery = 0;
     bool archive = false, combined = false, separator = false, merge = false, cores = true, hotkeys = false,
          fahrenheit = false;
-    bool bits = false, reverse = false, probe = false, publicIp = false, hideFull = false;
+    bool bits = false, reverse = false, probe = false, hideFull = false;
+    int publicIp = IpOff;
     bool floating = false, cpuTemp = true, gpuTemp = true, english = false;
     const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return english ? en : zh; }
     const wchar_t* name(int i) const {

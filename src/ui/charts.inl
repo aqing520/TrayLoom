@@ -68,7 +68,7 @@ void chart(int top) {
         text(historyTitle(), 15, top - 18.f, 107, 12, c.muted);
     if (ui.range >= 5)
         text(tr(L"每分钟均值", L"Minute avg."), 109, top - 18.f, 100, 11, c.muted, center);
-    button(Range, 217, top - 30, 94, 24, wstring(prefs.rangeLabel(ui.range)) + L"  ›", true);
+    button(Range, 217, top - 30, 94, 24, prefs.rangeLabel(ui.range), true);
     for (int i = 0; i <= 4; ++i)
         line(15 + i * 73.f, float(top), 15 + i * 73.f, float(top + h), c.rule, .6f);
     line(15, baseline, 307, baseline, c.track);
