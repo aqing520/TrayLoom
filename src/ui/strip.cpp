@@ -86,10 +86,6 @@ void Strip::draw(POINT pos, HDC print) const {
                     bool down = bool(j) != reversed;
                     double speedValue = down ? v.value : v.other;
                     if (i == Net) {
-                        int x = l + 9, dy = down ? 5 : -5;
-                        segment(x, mid - dy, x, mid + dy);
-                        segment(x - 4, mid, x, mid + dy);
-                        segment(x, mid + dy, x + 4, mid);
                         text(digits, rate(speedValue, prefs.bits), l + 19, mid - 9, end - l - 19, 18, DT_LEFT);
                     } else {
                         auto [number, label] = speed(speedValue);
@@ -223,7 +219,21 @@ void Strip::draw(POINT pos, HDC print) const {
             // Convert the GDI grayscale coverage mask to premultiplied BGRA; alpha 1 keeps gaps clickable.
             GdiFlush();
             bool highlight = hover == i || active == i;
-            int edge = px(end), arrow = px(l + (i == Net ? 16 : 24));
+            int edge = px(end), markerEnd = px(l + (i == Net ? 16 : 24));
+            unsigned primaryInk = theme.orange;
+            if (pair && i == Net) {
+                primaryInk = dark ? 0xff5858 : 0xe03238;
+                // Add smooth 6 DIP circles to the coverage mask before tinting each row.
+                const double radius = 3.0 * dpi / 96;
+                const int cx = px(l + 9), extent = int(ceil(radius));
+                for (int cy : {px(10), px(26)})
+                    for (int y = cy - extent; y < cy + extent; ++y)
+                        for (int x = cx - extent; x < cx + extent; ++x) {
+                            double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+                            double coverage = std::clamp(radius + 0.5 - sqrt(dx * dx + dy * dy), 0., 1.);
+                            pixels[y * w + x] = unsigned(255 * coverage + 0.5);
+                        }
+            }
             bool hasTitle =
                 !pair && style != Label && (style != Symbol || (i == Battery && data.power.ACLineStatus == 1));
             int radius = px(6);
@@ -234,8 +244,8 @@ void Strip::draw(POINT pos, HDC print) const {
                     unsigned ink = theme.text;
                     if (x == x0 && prefs.separator)
                         ink = theme.muted;
-                    else if (pair && (x < arrow || (graph && x >= edge)))
-                        ink = ((y < h / 2) != reversed) ? theme.orange : theme.blue;
+                    else if (pair && (x < markerEnd || (graph && x >= edge)))
+                        ink = ((y < h / 2) != reversed) ? primaryInk : theme.blue;
                     else if ((graph && x >= edge) || (style == Dial && y > px(14)))
                         ink = theme.blue;
                     else if (hasTitle && y < px(18))
