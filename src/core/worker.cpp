@@ -8,6 +8,7 @@
 #include "monitors/ranking.h"
 #include <powrprof.h>
 #include <psapi.h>
+#include <utility>
 #include <objbase.h>
 
 namespace trayloom {
@@ -381,7 +382,9 @@ void Worker::run(HWND window) {
             bool scan = dock && (now >= nextLayout || sampler.prior.hidden || sampler.prior.prefs.floating);
             bool measure = now >= nextSample || r != sampler.prior || sampler.network.ready();
             if (scan) {
-                layout = scanTaskbar();
+                auto nextBar = scanTaskbar();
+                if (!nextBar.canReuse(layout))
+                    layout = std::move(nextBar);
                 nextLayout = now + 3000;
             }
             if (measure)

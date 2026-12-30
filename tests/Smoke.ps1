@@ -16,6 +16,7 @@ using System.Runtime.InteropServices;
 public static class Win {
  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int l,t,r,b; }
  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls,IntPtr title);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,IntPtr title);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out Rect rect);
  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
  [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h,out int pid);
@@ -52,6 +53,18 @@ function Window([string]$name) {
     }
     return $h
 }
+function StripWindow {
+    if ([Win]::IsWindowVisible($bar)) { return $bar }
+    $shell=[Win]::FindWindow('Shell_TrayWnd',[intptr]::Zero)
+    $child=[Win]::FindWindowEx($shell,[intptr]::Zero,'TrayLoom.Dock',[intptr]::Zero)
+    $owner=0
+    if ($child -ne [intptr]::Zero) {
+        [void][Win]::GetWindowThreadProcessId($child,[ref]$owner)
+        if ($owner -ne $proc.Id) { throw 'Unexpected dock owner' }
+        return $child
+    }
+    return $bar
+}
 function Bounds($h) {
     $r=New-Object Win+Rect
     if (![Win]::GetWindowRect($h,[ref]$r)) { throw "Window not found: $h" }
@@ -62,19 +75,23 @@ function Send($h,[int]$msg,[int]$w,[int]$l=0) {
     Start-Sleep -Milliseconds 180
 }
 function Click($h,$x,$y) {
+    $isStrip=$h -eq $bar
+    if ($isStrip) { $h=StripWindow }
     $r=Bounds $h
-    $scale=if ($h -eq $bar) { [Win]::GetDpiForWindow($h)/96 } else { ($r.r-$r.l)/322 }
+    $scale=if ($isStrip) { [Win]::GetDpiForWindow($h)/96 } else { ($r.r-$r.l)/322 }
     $l=[int]($x*$scale)+65536*[int]($y*$scale)
     Send $h 0x201 1 $l; Send $h 0x202 0 $l
 }
 function CaptureWindow($h,$name) {
+    $isStrip=$h -eq $bar
+    if ($isStrip) { $h=StripWindow }
     $r=Bounds $h
     $width=$r.r-$r.l; $height=$r.b-$r.t
     Write-Host "$name $width x $height at $($r.l),$($r.t)"
     if (!$Capture) { return }
     $bmp=New-Object Drawing.Bitmap($width,$height,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
     $g=[Drawing.Graphics]::FromImage($bmp)
-    if ($h -eq $bar) {
+    if ($isStrip) {
         if (![Win]::IsWindowVisible($h)) { throw 'Hidden taskbar strip' }
         try { $g.CopyFromScreen($r.l,$r.t,0,0,$bmp.Size) } finally { $g.Dispose() }
     } else {
@@ -95,7 +112,7 @@ function Launch {
         Start-Sleep -Milliseconds 100
         if ($proc.HasExited) { throw "App exited $($proc.ExitCode)" }
         $script:bar=Window Strip
-        if ([Win]::IsWindowVisible($bar)) { return }
+        if ([Win]::IsWindowVisible((StripWindow))) { return }
     }
     throw 'Strip not visible (check full-screen mode)'
 }
@@ -134,7 +151,7 @@ try {
     Write-Host "DPI $([Win]::GetDpiForWindow($bar)), taskbar y=$($shell.t)..$($shell.b)"
     if ((Window Panel) -ne [intptr]::Zero) { throw 'Detail window was not lazy' }
     CaptureWindow $bar strip
-    $pos=Bounds $bar
+    $pos=Bounds (StripWindow)
     if ($pos.r -gt ($shell.l+$shell.r)/2) { throw 'Strip left the left half of the desktop' }
     $processes=@($proc)
     if ($Legacy) { $processes+=@(Get-Process Pulse -ErrorAction SilentlyContinue) }
@@ -260,9 +277,9 @@ try {
     CaptureWindow (Window Panel) light-cpu
     Send (Window Panel) 0x100 27
     Send $bar 0x111 102
-    if ([Win]::IsWindowVisible($bar)) { throw 'Hide failed' }
+    if ([Win]::IsWindowVisible((StripWindow))) { throw 'Hide failed' }
     Send $bar 0x111 102
-    if (![Win]::IsWindowVisible($bar)) { throw 'Show failed' }
+    if (![Win]::IsWindowVisible((StripWindow))) { throw 'Show failed' }
     $ini=Get-Content (Join-Path $dir.FullName 'TrayLoom.ini') -Raw
     foreach ($entry in 'Modules=63','Theme=1','Interval=2','Floating=1','Style0=1','Style3=1','Position0=1','Period2=1','Padding2=4','Combined=1','Merge=1','Separator=1','GatewayTest=0','PublicIp=0') {
         if (!$ini.Contains($entry)) { throw "Missing preference $entry" }
@@ -271,7 +288,7 @@ try {
     StopApp
     Launch
     Start-Sleep -Milliseconds 500
-    $r=Bounds $bar
+    $r=Bounds (StripWindow)
     if ([math]::Abs(($r.r-$r.l)*96/[Win]::GetDpiForWindow($bar)-491) -gt 1) { throw 'Preferences did not survive restart' }
     Send $bar 0x111 101
     $panel=Window Panel
@@ -284,7 +301,7 @@ try {
     if (Test-Path $histFile) { throw 'History was written without opt-in' }
     Set-Content -Encoding ASCII -LiteralPath $iniPath -Value "[TrayLoom]`r`nModules=15`r`nCharts=1`r`nPosition0=99`r`nRows=0"
     Launch
-    $r=Bounds $bar
+    $r=Bounds (StripWindow)
     if ([math]::Abs(($r.r-$r.l)*96/[Win]::GetDpiForWindow($bar)-354) -gt 1) { throw 'Legacy charts migration failed' }
     Click $bar 21 15
     $r=Bounds (Window Panel)

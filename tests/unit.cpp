@@ -240,22 +240,17 @@ int testExpiryAndThresholds() {
 }
 
 int testPlacement() {
-    // Hidden siblings exercise both stacking orders without changing the desktop.
-    HWND parent = CreateWindowW(L"STATIC", nullptr, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);
-    CHECK(parent);
-    auto child = [parent] {
-        return CreateWindowW(L"STATIC", nullptr, WS_CHILD, 0, 0, 1, 1, parent, nullptr, nullptr, nullptr);
-    };
-    HWND shell = child(), strip = child();
-    CHECK(shell && strip);
-    constexpr UINT flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-    CHECK(SetWindowPos(shell, HWND_TOP, 0, 0, 0, 0, flags));
-    CHECK(taskbarAbove(shell, strip));
-    CHECK(SetWindowPos(strip, HWND_TOP, 0, 0, 0, 0, flags));
-    CHECK(!taskbarAbove(shell, strip));
-    CHECK(DestroyWindow(parent));
-
     RECT b{0, 0, 1200, 48};
+    Taskbar verified{GetDesktopWindow(), b, {{400, 0, 600, 48}}};
+    Taskbar unavailable{verified.shell, b, {}, true};
+    CHECK(unavailable.canReuse(verified));
+    CHECK(!verified.canReuse(unavailable));
+    CHECK(!unavailable.canReuse(unavailable));
+    unavailable.bounds.right += 1;
+    CHECK(!unavailable.canReuse(verified));
+    unavailable.bounds = b;
+    unavailable.shell = nullptr;
+    CHECK(!unavailable.canReuse(verified));
     std::vector<RECT> busy{{380, 0, 650, 48}, {1000, 0, 1200, 48}, {400, 0, 610, 48}};
     CHECK(gapX(b, busy, 300, 6) == 6);
     CHECK(gapX(b, {{0, 0, 80, 48}, {68, 0, 122, 48}, {450, 0, 800, 48}}, 300, 6) == 128);

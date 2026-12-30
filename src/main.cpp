@@ -10,16 +10,10 @@
 
 namespace trayloom {
 namespace {
-constexpr UINT trayEvent = WM_APP + 2, foregroundChanged = WM_APP + 3;
+constexpr UINT trayEvent = WM_APP + 2;
 constexpr UINT ShowSettings = 101, Hide = 102, Quit = 103, ShowAll = 104, Suspend = 105, ShowModule = 110;
 constexpr wchar_t barClass[] = L"TrayLoom.Strip", panelClass[] = L"TrayLoom.Panel";
 constexpr wchar_t appTitle[] = L"TrayLoom";
-// Out-of-context events run on the registering UI thread. Defer layout to its message loop.
-thread_local HWND stripWindow = nullptr;
-void CALLBACK onForeground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
-    if (stripWindow)
-        PostMessageW(stripWindow, foregroundChanged, 0, 0);
-}
 constexpr int seconds[] = {1, 2, 5};
 int cycle(int now, std::initializer_list<int> values) {
     auto it = std::find(values.begin(), values.end(), now);
@@ -68,7 +62,9 @@ void trackMouse(HWND hwnd) {
 struct App {
     Config config;
     Prefs p = config.load();
-    HWND bar{}, fly{};
+    // The top-level window owns the tray icon, hotkeys and worker messages even when
+    // Explorer destroys the child during a taskbar restart.
+    HWND bar{}, docked{}, host{}, fly{};
     HINSTANCE instance{};
     UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     NOTIFYICONDATAW tray{};
@@ -123,8 +119,30 @@ struct App {
                  p.tr(L"栖格 TrayLoom · 单击设置，右键菜单", L"TrayLoom · Click for settings, right-click for menu"));
         Shell_NotifyIconW(update ? NIM_MODIFY : NIM_ADD, &tray);
     }
+    HWND stripWindow() const { return docked ? docked : bar; }
+    void detach() {
+        if (docked && GetWindowThreadProcessId(docked, nullptr) == GetCurrentThreadId())
+            DestroyWindow(docked);
+        docked = host = nullptr;
+    }
+    bool attach(HWND shell) {
+        if (docked && host == shell && IsWindow(docked))
+            return true;
+        detach();
+        docked = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, dockClass, appTitle, WS_CHILD,
+                                 0, 0, 1, 1, shell, nullptr, instance, this);
+        if (!docked)
+            return false;
+        host = shell;
+        ShowWindow(bar, SW_HIDE);
+        return true;
+    }
     void drawBar(HDC print = nullptr) {
-        Strip{bar, p, s, layout(), dpi, floating ? dark() : osDark, floating, hover, ui.page}.draw(pos, print);
+        POINT origin = pos;
+        if (docked)
+            ScreenToClient(host, &origin);
+        Strip{stripWindow(), p, s, layout(), dpi, floating ? dark() : osDark, floating, hover, ui.page}.draw(origin,
+                                                                                                             print);
     }
     void positionPanel() {
         if (!fly)
@@ -137,13 +155,13 @@ struct App {
         int h = ui.height(p);
         int gap = px(8);
         int available = work.bottom - work.top - gap * 2;
-        if (floating && !hidden && IsWindowVisible(bar))
+        if (floating && !hidden && IsWindowVisible(stripWindow()))
             available = pos.y - work.top - gap * 2;
         int height = std::max(1, std::min(px(h), available));
         flyWidth = MulDiv(panelWidth, height, h);
         auto dims = layout();
         int center = work.left + flyWidth / 2 + gap, y = work.bottom - gap - height;
-        if (!hidden && IsWindowVisible(bar)) {
+        if (!hidden && IsWindowVisible(stripWindow())) {
             if (ui.page != Settings && anchor < Count && dims.right[anchor])
                 center = pos.x + px((dims.left[anchor] + dims.right[anchor]) / 2);
             y = pos.y <= work.top ? work.top + gap : pos.y - height - gap;
@@ -157,8 +175,8 @@ struct App {
     }
     void position(bool paint) {
         if (hidden || fullScreen()) {
-            if (IsWindowVisible(bar))
-                ShowWindow(bar, SW_HIDE);
+            if (IsWindowVisible(stripWindow()))
+                ShowWindow(stripWindow(), SW_HIDE);
             positionPanel();
             return;
         }
@@ -171,18 +189,13 @@ struct App {
         const auto& b = task.bounds;
         int x = -1;
         RECT current{};
-        if (!p.floating && shell && GetWindowRect(shell, &current) && EqualRect(&current, &b) && b.bottom - b.top >= h)
+        if (!p.floating && shell && task.shell == shell && !task.unavailable && GetWindowRect(shell, &current) &&
+            EqualRect(&current, &b) && b.bottom - b.top >= h)
             x = gapX(b, task.busy, w, px(6));
-        // Opening Start can move Explorer above even a topmost strip. Try to recover in place
-        // first, then use the normal floating layout until the shell releases that layer.
-        if (x >= 0) {
-            auto hit = WindowFromPoint({x + w / 2, (b.top + b.bottom) / 2});
-            if (hit == shell || IsChild(shell, hit)) {
-                SetWindowPos(bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-                if (taskbarAbove(shell, bar))
-                    x = -1;
-            }
-        }
+        if (x >= 0 && !attach(shell))
+            x = -1;
+        if (x < 0)
+            detach();
         bool dock = x >= 0;
         POINT next{x < 0 ? work.left + px(6) : x, x < 0 ? work.bottom - h - px(8) : b.top + (b.bottom - b.top - h) / 2};
         if (x < 0) {
@@ -191,13 +204,14 @@ struct App {
             if (other && IsWindowVisible(other) && GetWindowRect(other, &old) && IntersectRect(&overlap, &old, &dest))
                 next.y = old.top - h - px(5);
         }
-        bool moved = pos.x != next.x || pos.y != next.y || !IsWindowVisible(bar) || floating == dock;
+        bool moved = pos.x != next.x || pos.y != next.y || !IsWindowVisible(stripWindow()) || floating == dock;
         floating = !dock;
         pos = next;
         if (paint || moved)
             drawBar();
         if (moved)
-            SetWindowPos(bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            SetWindowPos(stripWindow(), docked ? HWND_TOP : HWND_TOPMOST, 0, 0, 0, 0,
+                         SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         positionPanel();
     }
     void close() {
@@ -209,7 +223,7 @@ struct App {
         anchor = Closed;
         DestroyWindow(old);
         panel.release();
-        if (IsWindowVisible(bar))
+        if (IsWindowVisible(stripWindow()))
             drawBar();
         request();
     }
@@ -253,7 +267,7 @@ struct App {
         ShowWindow(fly, SW_SHOW);
         SetForegroundWindow(fly);
         InvalidateRect(fly, nullptr, FALSE);
-        if (IsWindowVisible(bar))
+        if (IsWindowVisible(stripWindow()))
             drawBar();
         request();
     }
@@ -511,8 +525,8 @@ struct App {
         InvalidateRect(fly, nullptr, FALSE);
     }
     LRESULT message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-        const bool strip = hwnd == bar;
-        if (strip && msg == taskbarCreated) {
+        const bool strip = hwnd == bar || hwnd == docked;
+        if (hwnd == bar && msg == taskbarCreated) {
             addTray();
             task = {};
             position(true);
@@ -535,7 +549,6 @@ struct App {
                 else if (hwnd == fly)
                     panel.draw(hwnd, HDC(wp), ui, p, s, cache, visit, dark());
                 return 0;
-            case foregroundChanged:
             case WM_TIMER:
                 position(false);
                 return 0;
@@ -551,7 +564,7 @@ struct App {
             case WM_THEMECHANGED:
             case WM_DISPLAYCHANGE:
             case WM_DPICHANGED:
-                if (bar && strip) {
+                if (hwnd == bar) {
                     osDark = systemDark();
                     position(true);
                     if (fly)
@@ -598,7 +611,7 @@ struct App {
             case WM_MOUSELEAVE:
                 if (strip) {
                     hover = Closed;
-                    if (IsWindowVisible(bar))
+                    if (IsWindowVisible(stripWindow()))
                         drawBar();
                 } else if (hwnd == fly) {
                     ui.hover = None;
@@ -607,7 +620,7 @@ struct App {
                 }
                 return 0;
             case WM_RBUTTONUP:
-                menu(hwnd);
+                menu(strip ? bar : hwnd);
                 return 0;
             case trayEvent:
                 if (lp == WM_LBUTTONUP || lp == NIN_KEYSELECT)
@@ -638,7 +651,11 @@ struct App {
                     DestroyWindow(hwnd);
                 return 0;
             case WM_DESTROY:
-                if (strip) {
+                if (hwnd == docked) {
+                    docked = host = nullptr;
+                    hover = Closed;
+                } else if (hwnd == bar) {
+                    detach();
                     KillTimer(bar, 1);
                     Shell_NotifyIconW(NIM_DELETE, &tray);
                     if (fly)
@@ -662,7 +679,7 @@ struct App {
         wc.lpfnWndProc = dispatch;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hIcon = LoadIconW(h, MAKEINTRESOURCEW(1));
-        for (auto cls : {barClass, panelClass}) {
+        for (auto cls : {barClass, panelClass, dockClass}) {
             wc.lpszClassName = cls;
             if (!RegisterClassW(&wc))
                 return 1;
@@ -674,18 +691,12 @@ struct App {
         addTray();
         bindKeys();
         worker.start(bar, {p, Closed, false});
-        stripWindow = bar;
-        auto hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, onForeground, 0, 0,
-                                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         SetTimer(bar, 1, 1000, nullptr);
         MSG msg{};
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        stripWindow = nullptr;
-        if (hook)
-            UnhookWinEvent(hook);
         return 0;
     }
 };

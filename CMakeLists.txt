@@ -54,6 +54,7 @@ add_executable(TrayLoom WIN32
     src/ui/panel.cpp
     src/ui/strip.cpp
     resources/trayloom.ico
+    resources/trayloom.manifest
     "${CMAKE_CURRENT_BINARY_DIR}/trayloom.rc"
 )
 target_include_directories(TrayLoom PRIVATE src resources)

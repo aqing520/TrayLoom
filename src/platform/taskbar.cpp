@@ -39,7 +39,9 @@ struct Explorer {
                     return false;
                 continue;
             }
-            if (level == Shell && type == L"ReBarWindow32")
+            // A transient XAML tooltip host can cover half the taskbar in UIA even
+            // when its only visible content is above the notification area.
+            if (level == Shell && (type == L"ReBarWindow32" || type == L"Xaml_WindowedPopupClass" || type == dockClass))
                 continue;
             if (FAILED(child->get_CachedBoundingRectangle(&raw)) || !IntersectRect(&rect, &raw, &result.bounds))
                 return false;
@@ -83,9 +85,16 @@ Taskbar scanTaskbar() {
     const RECT& b = result.bounds;
     if (!shell || !IsWindowVisible(shell) || !GetWindowRect(shell, &result.bounds) ||
         !SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0) || b.left || b.right != GetSystemMetrics(SM_CXSCREEN) ||
-        !((b.bottom == GetSystemMetrics(SM_CYSCREEN) && b.top >= work.bottom) ||
-          (b.top == 0 && b.bottom <= work.top)) ||
-        !explorer.scan(shell) || !GetWindowRect(shell, &check) || !EqualRect(&check, &b))
+        !((b.bottom == GetSystemMetrics(SM_CYSCREEN) && b.top >= work.bottom) || (b.top == 0 && b.bottom <= work.top)))
+        return {};
+    result.shell = shell;
+    if (!explorer.scan(shell)) {
+        if (!GetWindow(shell, GW_CHILD) ||
+            (!explorer.frame && !explorer.start && result.busy.empty() && IsRectEmpty(&explorer.tray)))
+            return {shell, b, {}, true};
+        return {};
+    }
+    if (!GetWindowRect(shell, &check) || !EqualRect(&check, &b))
         return {};
     // Independent overlays aren't part of Explorer's automation tree.
     HWND old = FindWindowW(nullptr, L"Pulse · 任务栏");
