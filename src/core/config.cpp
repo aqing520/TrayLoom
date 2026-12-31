@@ -21,23 +21,18 @@ template <class F> void fields(Prefs& p, F field) {
     field(L"Merge", p.merge);
     field(L"Cores", p.cores);
     field(L"Hotkeys", p.hotkeys);
-    field(L"Fahrenheit", p.fahrenheit);
-    field(L"Bits", p.bits);
-    field(L"DownloadFirst", p.reverse);
     field(L"GatewayTest", p.probe);
     field(L"PublicIp", p.publicIp);
     field(L"Volume", p.volume);
     field(L"Adapter", p.adapter);
     field(L"Graphics", p.graphics);
     field(L"HideFull", p.hideFull);
-    field(L"HighBattery", p.highBattery);
     for (int i = 0; i < Count; ++i) {
         auto k = std::to_wstring(i);
         field(L"Position" + k, p.order[i]);
         field(L"Style" + k, p.format[i]);
         field(L"Period" + k, p.intervals[i]);
         field(L"Padding" + k, p.padding[i]);
-        field(L"Alert" + k, p.alerts[i]);
     }
 }
 } // namespace
@@ -80,7 +75,6 @@ Prefs Config::load() const {
     p.graphics = std::clamp(p.graphics, 0, 64);
     p.rows = std::clamp(p.rows, 0, 8);
     p.rankSeconds = std::clamp(p.rankSeconds, 1, 60);
-    p.highBattery = std::clamp(p.highBattery, 0, 100);
     auto order = p.order;
     std::sort(order.begin(), order.end());
     if (order != Prefs{}.order)
@@ -90,7 +84,6 @@ Prefs Config::load() const {
             p.format[i] = Numeric;
         p.padding[i] = std::clamp(p.padding[i], 0, 16);
         p.intervals[i] = std::clamp(p.intervals[i], 0, 60);
-        p.alerts[i] = std::clamp(p.alerts[i], 0, 100);
     }
     return p;
 }

@@ -61,18 +61,6 @@ void Application::bindKeys() {
     ui.hotkeyError = hotkeyError;
 }
 
-void Application::notify() {
-    auto msg = alerts.evaluate(s, p);
-    if (msg.empty() || paused)
-        return;
-    auto info = tray;
-    info.uFlags = NIF_INFO;
-    info.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
-    wcscpy_s(info.szInfoTitle, appTitle);
-    wcsncpy_s(info.szInfo, msg.c_str(), _TRUNCATE);
-    Shell_NotifyIconW(NIM_MODIFY, &info);
-}
-
 void Application::addTray(bool update) {
     tray.cbSize = sizeof(tray);
     tray.hWnd = bar;

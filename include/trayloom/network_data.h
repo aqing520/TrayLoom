@@ -9,7 +9,6 @@ namespace trayloom {
 enum IpMode { IpOff, IpOnly, IpRegion };
 struct IpAddresses {
     std::vector<std::wstring> v4, v6;
-    bool empty() const { return v4.empty() && v6.empty(); }
     bool operator==(const IpAddresses&) const = default;
 };
 

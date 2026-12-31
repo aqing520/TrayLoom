@@ -28,7 +28,7 @@ TrayLoom runs as a single unsigned executable with the C++ runtime linked static
 - **Placement** — The docked strip runs as a child window of the taskbar, so it stays in place when Start opens. TrayLoom checks the available space about every three seconds and avoids system controls and the legacy monitor. If the left half is too crowded, the taskbar auto-hides, or docking is unavailable, the strip floats at the lower left of the work area. TrayLoom tries to hide during full-screen use. It injects no code into Explorer.
 - **Selection menus** — Click a device, time range, group, or setting value to open its menu. A check mark identifies the current value. Use the arrow keys and Enter to select, or Esc to cancel.
 - **Details** — Click a module to open it. Use the pin to keep the panel open, the home button for the overview, or the gear for settings. Click the same module again or press Esc to close. Unpinned panels also close when you click elsewhere.
-- **Charts** — Hover over a chart for individual readings. Use the arrow keys to move between samples or pages. Open the sample table at the bottom for exact values. Tab and Shift+Tab move between controls. Space and Enter activate them.
+- **Charts** — Hover over a chart for individual readings. Use the arrow keys to move between readings. Tab and Shift+Tab move between controls. Space and Enter activate them.
 - **Overview** — See the last minute of activity for each enabled module in the order you chose. Click a row to open its details. If a single click opens the overview, Shift+click a module to go straight to its details. The overview skips per-process rankings.
 - **System tray** — Left-click the tray icon to open settings. Right-click the icon or strip to open any module, pause sampling, hide the strip, or quit. Hiding keeps sampling active. Pausing freezes the latest snapshot. Launching the executable again opens settings.
 
@@ -36,15 +36,14 @@ Each of the eight modules keeps its latest detail view in memory. When you reope
 
 ### Settings
 
+All temperatures use °C. Local history is off by default.
+
 | Page | Options |
 | --- | --- |
 | Modules | Click a name to enable or disable it. Choose directly from the supported styles for each module, including numbers, lines, bars, icons, alternate readings, rings, and labels. Adjust width, order, and sampling intervals with a live preview. At least one module stays enabled. |
-| Appearance | Follow the system theme or select light or dark. Configure floating mode, overview behavior, separators, spacing, temperature units, full-battery visibility, hotkeys, and launch at sign-in. The transparent strip follows the taskbar theme. Your theme choice applies to panels and the floating strip. |
-| Sampling | Choose a default interval of 1, 2, or 5 seconds. Individual modules can use 1, 2, 5, 10, 15, 30, or 60 seconds. Sensors have a 2-second minimum and Bluetooth a 15-second minimum. Configure temperatures, logical processors, rankings, network units and direction order, optional network checks, and history storage. |
-| Alerts | Set thresholds for CPU, GPU, memory, volume usage, temperatures, and battery levels. You can also monitor network changes and low Bluetooth batteries. Alerts are off by default and apply only to enabled modules. |
+| Appearance | Follow the system theme or select light or dark. Configure floating mode, overview behavior, separators, spacing, full-battery visibility, hotkeys, and launch at sign-in. The transparent strip follows the taskbar theme. Your theme choice applies to panels and the floating strip. |
+| Sampling | Choose a default interval of 1, 2, or 5 seconds. Individual modules can use 1, 2, 5, 10, 15, 30, or 60 seconds. Sensors have a 2-second minimum and Bluetooth a 15-second minimum. Toggle CPU and GPU temperatures, logical processor bars, rankings, gateway latency checks, public IP lookup, and optional 24-hour history. |
 | About | View the installed version, author and license. Check for stable releases and install an update. |
-
-Threshold alerts require at least 10 seconds above or below the limit. The reading must recover before another alert can fire, and each alert type has a five-minute cooldown. Windows Do Not Disturb can suppress notifications.
 
 Global hotkeys are off by default. When enabled, **Ctrl+Alt+0** opens the overview. **Ctrl+Alt+1** through **Ctrl+Alt+8** open CPU, GPU, memory, network, disk, battery, sensors, and Bluetooth in that order, regardless of strip order.
 
@@ -68,7 +67,7 @@ Administrator startup is off by default. To use it, place `TrayLoom.exe` or the 
 
 ## History and privacy
 
-Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of live data and 1, 6, 12, or 24 hours of history. Longer views show one-minute averages. The table also lists minimums and maximums. Gaps indicate missing samples, for example when a counter needs a second reading or a device reports no value.
+Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of live data and 1, 6, 12, or 24 hours of history. Longer views show one-minute averages. Gaps indicate missing samples, for example when a counter needs a second reading or a device reports no value.
 
 Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, network, and disk rankings run on demand in their detail panels. Processes with the same name are grouped by default. In **Settings → Sampling**, you can disable grouping, choose 0, 3, 5, or 8 rows, and adjust the refresh interval. Setting the row count to zero disables ranking queries.
 
@@ -98,16 +97,16 @@ Open Network with at least one ranking row enabled. This ranking covers all adap
 | CPU | Usage comes from differences in logical processor run times. Hover over a bar for its logical processor and physical core. Windows CPU sets supply core and thread counts. On hybrid CPUs, blue and orange show the highest performance class and the remaining classes. Each average uses the available logical processors in that group. If the mapping is ambiguous, core labels are omitted. Frequency is an estimate from Windows power management. The 1-, 5-, and 15-minute values average available utilization samples. Process percentages are relative to total machine capacity. |
 | GPU | Click the device name to select a hardware adapter. Automatic selection prefers NVIDIA. WDDM usage reflects the busiest engine. The engine breakdown shows the busiest node in each of 3D, compute, copy, encode, decode, and other. A dash means no distinct reading is available. Some drivers report compute workloads through 3D. Dedicated memory measures resident bytes and may differ from physical capacity. Click the chart title to switch to VRAM history. Each process uses its busiest engine on the selected adapter. Grouped totals can exceed 100%. |
 | Memory | Shows physical usage, available memory, commit and limit, system cache, paged and nonpaged pools, and page file usage. Compressed memory uses the Windows Memory Compression working set when process queries are enabled. Categories overlap. The 80% and 90% color thresholds are visual cues. |
-| Network | By default, TrayLoom calculates deltas per active physical interface and sums them. Select a single adapter to include a virtual interface. View live traffic, link speed, and hardware addresses in the panel. Traffic rates can use bytes or bits. |
-| Disk | Default rates and totals come from PDH counters for all physical disks. Capacity and health refer to the selected volume, initially the system volume. Click the volume name to choose a fixed or removable drive. Counter totals cover the monitoring period, not lifetime SSD writes. Process I/O is system-wide and can include non-disk operations. |
-| Battery | Windows provides charge level, power source, and runtime estimates. The first battery may also report model, capacity, cycles, voltage, current, temperature, and power. Health compares full-charge and design capacity. Current is estimated from power and voltage. Charging slows near full, so time estimates can change. Power refers to the battery terminals. The Windows battery usage link opens system settings. |
-| Sensors | The strip shows the highest available CPU or GPU temperature. CPU readings prefer a running LibreHardwareMonitor or OpenHardwareMonitor WMI provider. Some Lenovo models expose additional temperature, fan, and power readings. See the hardware notes below. |
-| Bluetooth | Lists local classic and low-energy Bluetooth devices, pairing and connection status, and battery values reported by Windows. The strip uses the lowest reported battery among connected devices. TrayLoom performs no active scans or connection attempts. |
+| Network | By default, TrayLoom calculates deltas per active physical interface and sums them. Select a single adapter to include a virtual interface. View live traffic, link speed, and hardware addresses in the panel. The red dot shows upload above the blue download dot. Rates use B/s, KB/s, MB/s, or GB/s. |
+| Disk | The strip shows reads (R) above writes (W) in both languages. Default rates and totals come from PDH counters for all physical disks. Capacity and health refer to the selected volume, initially the system volume. Click the volume name to choose a fixed or removable drive. Counter totals cover the monitoring period, not lifetime SSD writes. Process I/O is system-wide and can include non-disk operations. |
+| Battery | The strip hides the battery if none is installed. The icon shows charge level, turns green while charging and red at 20% or less when not charging. Windows provides charge level, power source, and runtime estimates. The first battery may also report model, capacity, cycles, voltage, current, temperature, and power. Health compares full-charge and design capacity. Current is estimated from power and voltage. Charging slows near full, so time estimates can change. Power refers to the battery terminals. The Windows battery usage link opens system settings. |
+| Sensors | Choose temperature, fan speed, or power. The strip centers a single reading and omits unavailable sensors. Fan speeds are in RPM. The chart tracks the highest available CPU or GPU temperature. CPU readings prefer a running LibreHardwareMonitor or OpenHardwareMonitor WMI provider. Some Lenovo models expose additional temperature, fan, and power readings. See the hardware notes below. |
+| Bluetooth | Lists connected devices only, with device icons and battery percentages when available. The strip shows the lowest reported battery level, or the connection count if none report a level. Bluetooth readings are excluded from history. TrayLoom performs no active scans or connection attempts. |
 
 ### Hardware and network notes
 
 - **GPU** — NVML devices are matched by PCI address. A temporary instance of the same executable with `--gpu-detail` handles detailed queries, driver fallback, and GPU process counters. Queries may wake a discrete GPU. Missing driver interfaces can leave readings unavailable.
-- **Network** — Wi-Fi details include the network name, access point BSSID, channel, protocol, and signal quality. Windows location permissions may limit access. Aggregate mode shows the first readable Wi-Fi connection. The default view shows local IPv4, gateway, and DNS information. **Advanced** expands IPv6 addresses for the current visit. Use the address menu to jump to any entry.
+- **Network** — Wi-Fi details include the network name, access point BSSID, channel, protocol, and signal quality. Windows location permissions may limit access. Aggregate mode shows the first readable Wi-Fi connection. The panel shows local IPv4, gateway, DNS, and the public IPv4 or IPv6 address when lookup is enabled. Use the IPs menu to choose between multiple local entries.
 - **Storage and sensors** — Storage health, temperature, and wear refresh about every 30 seconds when supported. Lenovo `GetCPUTemp`, probe 4, and fan channels 0 and 1 are model-specific. The third candidate temperature probe is a fallback and may differ from calibrated Tctl/Tdie readings. CPU 0 power estimates the first package's RAPL energy delta over two readings. If a Lenovo interface denies access, you can exit TrayLoom and run it as administrator to check that reading. TrayLoom installs no driver, requests no automatic elevation, and leaves BIOS and fan settings unchanged.
 
 ## Project layout
@@ -117,7 +116,7 @@ Open Network with at least one ranking row enabled. This ranking covers all adap
 | `include/trayloom/` | Shared configuration, snapshots, device types, and formatting |
 | `src/main.cpp` | Single-instance startup, GPU helper and sign-in task management entry points |
 | `src/app/` | Window lifecycle, messages, menus, and preference changes |
-| `src/core/` | Sampling schedule, alerts, settings, history, and detail cache |
+| `src/core/` | Sampling schedule, settings, history, and detail cache |
 | `src/monitors/` | Hardware and network data, process rankings, and GPU helper |
 | `src/platform/` | Windows taskbar placement, protected paths and sign-in task management |
 | `src/ui/` | Strip, detail panels, charts, and settings |

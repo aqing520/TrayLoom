@@ -5,7 +5,7 @@ namespace trayloom {
 void Application::changeStartup() {
     using startup::Result;
     using startup::Status;
-    if (menuOpen || !fly || ui.page != Settings || ui.tab != 1)
+    if (menuOpen || !fly || ui.page != Settings || Tab + ui.tab != AppearanceTab)
         return;
     const auto before = ui.logon;
     ui.error.clear();

@@ -209,51 +209,81 @@ Pack readPack() {
     return p;
 }
 
-Thermal readThermal(bool extended, Tick now) {
+Thermal readThermal(SensorMode mode, Tick now) {
+    const bool detail = mode == SensorMode::Detail;
+    const bool fans = detail || mode == SensorMode::Fans;
+    const bool gpu = mode != SensorMode::CpuOnly;
     struct Cache {
         Tick retry = 0;
         bool denied = false;
     };
     static thread_local Cache cache;
+    static thread_local SensorMode attempted = SensorMode::CpuOnly;
     Thermal t;
-    if (now < cache.retry) {
+    if (now < cache.retry && mode <= attempted) {
         t.status = cache.denied ? Caption{L"联想接口无权限", L"Lenovo: access denied"}
                                 : Caption{L"无可用硬件源", L"No sensor source"};
         return t;
     }
+    attempted = mode;
+    cache.retry = 0;
     Wmi w;
     bool monitor = false;
     for (auto ns : {L"ROOT\\LibreHardwareMonitor", L"ROOT\\OpenHardwareMonitor"})
         if (w.connect(ns)) {
             monitor = true;
-            w.query(extended ? L"SELECT * FROM Sensor" : L"SELECT * FROM Sensor WHERE SensorType='Temperature'",
-                    [&](auto r) {
-                        auto type = Wmi::text(r, L"SensorType"), parent = Wmi::text(r, L"Parent");
-                        auto v = Wmi::number(r, L"Value");
-                        if (v < 0 || !std::isfinite(v))
+            const auto query = detail ? L"SELECT * FROM Sensor WHERE SensorType='Temperature' OR SensorType='Power' "
+                                        L"OR SensorType='Fan' OR SensorType='Voltage' OR SensorType='Current'"
+                               : fans ? L"SELECT * FROM Sensor WHERE SensorType='Temperature' OR SensorType='Fan'"
+                                      : L"SELECT * FROM Sensor WHERE SensorType='Temperature'";
+            w.query(query, [&](auto r) {
+                auto type = Wmi::text(r, L"SensorType"), parent = Wmi::text(r, L"Parent");
+                auto v = Wmi::number(r, L"Value");
+                if (v < 0 || !std::isfinite(v) || parent.starts_with(L"/battery"))
+                    return;
+                if (type == L"Temperature") {
+                    if (v <= 0 || v >= 150)
+                        return;
+                    for (auto prefix : {L"/amdcpu/", L"/intelcpu/", L"/genericcpu/"})
+                        if (!_wcsnicmp(parent.c_str(), prefix, wcslen(prefix)))
+                            t.cpu = std::max(t.cpu, v);
+                    if (parent.starts_with(L"/gpu"))
+                        t.gpu = std::max(t.gpu, v);
+                    return;
+                }
+                if (type == L"Fan") {
+                    if (v >= 100000)
+                        return;
+                    if (!parent.starts_with(L"/gpu")) {
+                        if (t.fan0 < 0) {
+                            t.fan0 = v;
                             return;
-                        if (type == L"Temperature" && v > 0 && v < 150) {
-                            for (auto prefix : {L"/amdcpu/", L"/intelcpu/", L"/genericcpu/"})
-                                if (!_wcsnicmp(parent.c_str(), prefix, wcslen(prefix)))
-                                    t.cpu = std::max(t.cpu, v);
-                            if (parent.starts_with(L"/gpu"))
-                                t.gpu = std::max(t.gpu, v);
                         }
-                        if (extended) {
-                            auto unit = type == L"Power"     ? L" W"
-                                        : type == L"Voltage" ? L" V"
-                                        : type == L"Current" ? L" A"
-                                        : type == L"Fan"     ? L" RPM"
-                                                             : L"";
-                            if (*unit)
-                                t.extra.emplace_back(Wmi::text(r, L"Name"), num(v, type == L"Fan" ? 0 : 2, unit));
+                        if (t.fan1 < 0) {
+                            t.fan1 = v;
+                            return;
                         }
-                    });
+                    }
+                }
+                if (detail) {
+                    auto name = Wmi::text(r, L"Name");
+                    if (name.find_first_not_of(L" \t\r\n") == wstring::npos || !_wcsnicmp(name.c_str(), L"Battery", 7))
+                        return;
+                    auto unit = type == L"Power"     ? L" W"
+                                : type == L"Voltage" ? L" V"
+                                : type == L"Current" ? L" A"
+                                : type == L"Fan"     ? L" RPM"
+                                                     : L"";
+                    if (*unit)
+                        t.extra.emplace_back(std::move(name), num(v, type == L"Fan" ? 0 : 2, unit));
+                }
+            });
             if (t.cpu > 0)
                 t.source = Caption{L"硬件监控 WMI", L"Hardware monitor"};
             break;
         }
-    if ((!monitor || t.cpu < 0 || extended) && !cache.denied && w.connect(L"ROOT\\WMI")) {
+    if ((t.cpu < 0 || (gpu && t.gpu < 0) || (fans && (t.fan0 < 0 || t.fan1 < 0))) && !cache.denied &&
+        w.connect(L"ROOT\\WMI")) {
         auto check = [&](HRESULT hr) {
             if (hr == E_ACCESSDENIED || hr == HRESULT(WBEM_E_ACCESS_DENIED))
                 cache.denied = true;
@@ -265,12 +295,12 @@ Thermal readThermal(bool extended, Tick now) {
             else
                 t.cpu = missing;
         }
-        if (t.cpu < 0 || extended) {
+        if (t.cpu < 0 || gpu) {
             auto read = [&](bool fan, BYTE id, double& v) {
                 check(w.readMethod(
                     L"LENOVO_FAN_METHOD", fan ? L"Fan_GetCurrentFanSpeed" : L"Fan_GetCurrentSensorTemperature",
                     fan ? L"FanID" : L"SensorID", id, fan ? L"CurrentFanSpeed" : L"CurrentSensorTemperature", v));
-                if (v <= 0 || v >= (fan ? 20000 : 150))
+                if (!std::isfinite(v) || v <= 0 || v >= (fan ? 20000 : 150))
                     v = missing;
             };
             if (t.cpu < 0) {
@@ -278,11 +308,13 @@ Thermal readThermal(bool extended, Tick now) {
                 if (t.cpu > 0)
                     t.source = Caption{L"联想探头 3（候选）", L"Lenovo #3 (unverified)"};
             }
-            if (extended) {
-                if (t.gpu < 0)
-                    read(false, 4, t.gpu);
-                read(true, 0, t.fan0);
-                read(true, 1, t.fan1);
+            if (gpu && t.gpu < 0)
+                read(false, 4, t.gpu);
+            if (fans) {
+                if (t.fan0 < 0)
+                    read(true, 0, t.fan0);
+                if (t.fan1 < 0)
+                    read(true, 1, t.fan1);
             }
         }
     }

@@ -29,13 +29,8 @@ void applyPreference(Prefs& p, Module page, int id, int value) {
             std::swap(p.order[i], p.order[i - 1]);
         if (id == Down + i && i + 1 < Count)
             std::swap(p.order[i], p.order[i + 1]);
-        if (id == Alert + i)
-            p.alerts[i] = value;
     }
     switch (id) {
-        case HighBattery:
-            p.highBattery = value;
-            break;
         case CpuSensor:
             p.cpuTemp = !p.cpuTemp;
             break;
@@ -66,20 +61,11 @@ void applyPreference(Prefs& p, Module page, int id, int value) {
         case Cores:
             p.cores = !p.cores;
             break;
-        case Units:
-            p.bits = value != 0;
-            break;
-        case Reverse:
-            p.reverse = !p.reverse;
-            break;
         case Probe:
             p.probe = !p.probe;
             break;
         case PublicIp:
             p.publicIp = value;
-            break;
-        case Fahrenheit:
-            p.fahrenheit = value != 0;
             break;
         case HideFull:
             p.hideFull = !p.hideFull;

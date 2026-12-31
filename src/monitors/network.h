@@ -32,8 +32,7 @@ class NetworkProbe {
   public:
     NetworkProbe();
     ~NetworkProbe();
-    NetworkData read(unsigned selectedIfIndex, bool detail, bool alerts, bool testGateway, int ipMode,
-                     unsigned long long now);
+    NetworkData read(unsigned selectedIfIndex, bool detail, bool testGateway, int ipMode, unsigned long long now);
     void hide(bool keepPublic);
     bool pending() const;
     bool ready() const;

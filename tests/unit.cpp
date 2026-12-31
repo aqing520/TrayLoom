@@ -1,5 +1,4 @@
 #include "app/preference_actions.h"
-#include "core/alerts.h"
 #include "core/archive.h"
 #include "core/config.h"
 #include "core/detail_cache.h"
@@ -35,11 +34,11 @@ int testProcesses() {
     group.add({{20, 456}, 1, 5});
     CHECK(group.value == 3 && group.upload == 6);
     CHECK(!group.find({10, 124}) && group.find({20, 456}));
-    auto menu = processOptions(group, Net, NetworkRank::Rates, Prefs{});
+    auto menu = processOptions(group, Net, NetworkRank::Rates);
     CHECK(menu.current == -1 && menu.items.size() == 2 && menu.items.front().first == 1);
     CHECK(menu.items.front().second.starts_with(L"PID 20 "));
     for (auto m : {CPU, GPU, RAM, Net, Disk})
-        CHECK(processOptions(group, m, NetworkRank::Connections, Prefs{}).items.front().first == 0);
+        CHECK(processOptions(group, m, NetworkRank::Connections).items.front().first == 0);
 
     // Only use children created by this test. Never act on an arbitrary ranked row.
     auto exe = executablePath();
@@ -211,7 +210,7 @@ int testConfig() {
     CHECK(GetTempPathW(MAX_PATH, folder) && GetTempFileNameW(folder, L"tlc", 0, filename));
     Config config(filename);
     auto defaults = config.load();
-    CHECK(defaults.english && defaults.merge);
+    CHECK(defaults.english && defaults.merge && !defaults.archive);
     CHECK(defaults.mask == 15 && !defaults.enabled(Battery));
     CHECK(defaults.enabled(Net) && defaults.format[Net] == Numeric);
     CHECK(defaults.publicIp == IpRegion && !defaults.probe);
@@ -228,17 +227,34 @@ int testConfig() {
     auto p = config.load();
     CHECK(p.mask == 15 && p.seconds == 1 && p.publicIp == IpOff);
     CHECK(p.format[CPU] == Graphic && p.format[GPU] == Graphic && p.order == Prefs{}.order);
-    p.english = p.merge = p.archive = p.reverse = true;
+    p.english = p.merge = false;
+    p.archive = p.probe = true;
+    p.theme = 2;
+    p.mask = 39;
+    p.cpuTemp = false;
+    p.gpuTemp = true;
+    p.format[Sensors] = Power;
     p.graphics = 2;
     p.volume = 4;
     p.adapter = 17;
     p.publicIp = IpRegion;
     p.rows = 8;
     p.intervals[Net] = 10;
-    p.alerts[CPU] = 80;
     std::swap(p.order[0], p.order[3]);
     CHECK(config.save(p));
     CHECK(config.load() == p);
+    CHECK(Config(filename).load() == p);
+    constexpr const wchar_t* obsolete[] = {L"Fahrenheit", L"Bits",   L"DownloadFirst", L"HighBattery",
+                                           L"Alert0",     L"Alert1", L"Alert2",        L"Alert3",
+                                           L"Alert4",     L"Alert5", L"Alert6",        L"Alert7"};
+    for (auto key : obsolete)
+        CHECK(WritePrivateProfileStringW(L"TrayLoom", key, L"1", filename));
+    auto migrated = Config(filename).load();
+    CHECK(migrated == p && config.save(migrated));
+    for (auto key : obsolete) {
+        wchar_t value[32]{};
+        CHECK(!GetPrivateProfileStringW(L"TrayLoom", key, L"", value, 32, filename));
+    }
     CHECK(Config(filename).load() == p);
     Config unavailable(L"");
     CHECK(!unavailable.save(p));
@@ -277,7 +293,7 @@ int testPreferenceActions() {
     CHECK(p.publicIp == IpRegion && p.english && p.hotkeys);
     p.mask = 1 << CPU;
     auto before = p;
-    for (int action : {int(Up), Down + int(Count) - 1, Toggle + int(CPU), int(Startup), int(Advanced), int(Chart)})
+    for (int action : {int(Up), Down + int(Count) - 1, Toggle + int(CPU), int(Startup), int(Chart)})
         applyPreference(p, Settings, action, -1);
     CHECK(p == before);
     return 0;
@@ -325,20 +341,21 @@ int testSelections() {
         auto periods = menu(Period + i);
         CHECK(periods.items.front().first == 0 && periods.items[1].first == minimumPeriod(i));
     }
+    p.format[Bluetooth] = Graphic;
+    auto bluetooth = menu(Style + int(Bluetooth));
+    CHECK(bluetooth.current == Numeric && p.format[Bluetooth] == Graphic);
+    for (const auto& item : bluetooth.items)
+        CHECK(item.first != Graphic && item.first != Bars);
     CHECK(menu(Range).items.size() == std::size(spans));
     CHECK(menu(PublicIp).items.back().first == IpRegion);
-    CHECK(menu(Alert + int(Battery)).items.back().first == 30);
-    p.fahrenheit = true;
-    CHECK(menu(Alert + int(Sensors)).items[1].second == L"158 °F");
     p.english = true;
     CHECK(menu(Rows).items[2].second == L"5 rows");
     ui.page = Net;
     frame.net.adapters = {{8, L"A & B"}, {23, L"Wi-Fi"}};
     p.adapter = 23;
     CHECK(menu(Device).current == 23 && menu(Device).items[2].first == 23);
-    frame.net.dns.v6 = {L"::1", L"::2"};
     CHECK(menu(More).items.empty());
-    ui.showIPv6 = true;
+    frame.net.dns.v4 = {L"192.0.2.1", L"192.0.2.2"};
     CHECK(menu(More).items.size() == 2);
     ui.page = Disk;
     frame.disk.volumes = {3, 6};
@@ -352,17 +369,52 @@ int testLayout() {
     Prefs p;
     PanelState panel;
     panel.page = Net;
-    CHECK(!panel.showIPv6 && panel.height(p) == 765);
-    panel.showIPv6 = true;
-    CHECK(panel.height(p) == 831);
-    panel.table = true;
-    CHECK(panel.height(p) == 831);
-    panel.compactNet = true;
-    CHECK(panel.height(p) == 787);
+    CHECK(panel.height(p) == 687);
+    Frame frame;
+    panel.fit(frame);
+    CHECK(panel.height(p) == 643);
+    frame.net.wireless = true;
+    frame.net.wifi.quality = 70;
+    panel.fit(frame);
+    CHECK(panel.height(p) == 687);
+    CHECK(panelHeight(Dashboard, p) == 286);
+    CHECK(panelHeight(CPU, p) == 587);
+    p.cores = false;
+    CHECK(panelHeight(CPU, p) == 509);
+    p.cores = true;
+    panel.page = Bluetooth;
+    panel.fit(frame);
+    CHECK(panel.height(p) == 118);
+    frame.devices.resize(6);
+    panel.fit(frame);
+    CHECK(panel.height(p) == 303);
+    panel.more = 1;
+    panel.fit(frame);
+    CHECK(panel.height(p) == 127);
+    panel.page = Sensors;
+    panel.more = 0;
+    frame.sensors.cpu = 55;
+    frame.gpuTemp = 66;
+    frame.sensors.fan1 = 2300;
+    frame.cpuWatts = 14;
+    panel.fit(frame);
+    CHECK(panel.height(p) == 353);
+    CHECK(!SensorReadings(frame, Extra).empty() && !SensorReadings(frame, Power).empty());
+    CHECK(SensorReadings(Frame{}, Extra).empty());
+    Prefs sensorsOnly;
+    sensorsOnly.mask = 1 << Sensors;
+    sensorsOnly.format[Sensors] = Extra;
+    CHECK(Layout(sensorsOnly, false, false, &frame).width > 0);
+    frame.sensors.fan1 = missing;
+    CHECK(!Layout(sensorsOnly, false, false, &frame).width);
+    panel.page = Battery;
+    frame.power.BatteryFlag = 128;
+    panel.fit(frame);
+    CHECK(panel.height(p) == 118);
     for (int rows : {0, 3, 5, 8}) {
         p.rows = rows;
         int extra = rows ? 27 + rows * 22 : 0;
-        CHECK(panelHeight(Net, p) == 628 + extra && panelHeight(Net, p, true) == 694 + extra);
+        CHECK(panelHeight(Net, p) == 550 + extra && panelHeight(GPU, p) == 476 + extra);
         CHECK(hasRanking(Net) && hasRanking(Disk));
     }
     p.rows = 5;
@@ -412,12 +464,19 @@ int testHistory() {
     for (int n = 0; n < 100; n++)
         h.add(166000 + n, {double(n)});
     CHECK(h.count == 64 && h.at(63).r.value == 36);
-    CHECK(rate(125000, true) == L"1.0 Mb/s");
-    CHECK(degrees(0, true) == L"32 °F" && degrees(-1, true) == L"—");
+    CHECK(rate(125000) == L"125 KB/s" && rate(1500000000) == L"1.5 GB/s");
+    CHECK(rate(-1) == L"—" && rate(0) == L"0 B/s");
+    CHECK(degrees(0) == L"0 °C" && degrees(-1) == L"—");
     Prefs p;
     p.mask = 1 << Battery;
     p.hideFull = true;
     CHECK(Layout(p, true).hit(0) == Battery);
+    Frame status;
+    status.power.BatteryFlag = 255;
+    CHECK(!status.noBattery());
+    status.power.BatteryFlag = 128;
+    CHECK(status.noBattery() && !Layout(p, false, status.noBattery()).width);
+    CHECK(validStyle(Sensors, Power) && !validStyle(Disk, Power));
     p.toggle(CPU);
     CHECK(Layout(p, true).right[Battery] == 0);
     p.intervals[CPU] = 5;
@@ -449,6 +508,8 @@ int testHistory() {
         CHECK(file.update(true, now, streams));
         sources[CPU].add(now - 121000, {41});
         sources[Net].add(now - 1000, {123, 987});
+        sources[Bluetooth].add(now - 1000, {85});
+        sources[Count].add(now - 1000, {77});
         CHECK(file.update(true, now, streams, true));
     }
     sources = {};
@@ -458,6 +519,10 @@ int testHistory() {
         CHECK(file.update(true, now, streams));
         sources[CPU].select(series, now, 5);
         CHECK(series.count() == 1 && series.at(0).r.value == 41);
+        sources[Bluetooth].select(series, now, 8);
+        CHECK(!series.count());
+        sources[Count].select(series, now, 8);
+        CHECK(series.count() == 1 && series.at(0).r.value == 77);
         sources[Net].select(series, now, 8);
         CHECK(series.count() == 1 && series.at(0).r.other == 987);
         sources[Net].select(series, now, 0);
@@ -467,36 +532,6 @@ int testHistory() {
     WIN32_FILE_ATTRIBUTE_DATA info{};
     CHECK(GetFileAttributesExW(filename, GetFileExInfoStandard, &info) && info.nFileSizeLow == 8);
     CHECK(DeleteFileW(filename));
-    return 0;
-}
-
-int testNetworkAlerts() {
-    Prefs notify;
-    notify.alerts[Net] = 1;
-    Snapshot sample;
-    Alerts alerts;
-    sample.net.adapter = L"Test";
-    sample.net.address = {{L"192.0.2.4"}, {L"2001:db8::4"}};
-    sample.asOf = 1000;
-    CHECK(alerts.evaluate(sample, notify).empty());
-    auto original = sample.net.address;
-    sample.net.address = {};
-    sample.asOf = 2000;
-    CHECK(alerts.evaluate(sample, notify).empty());
-    sample.net.address = original;
-    sample.asOf = 13000;
-    CHECK(alerts.evaluate(sample, notify).empty());
-    sample.net.address.v6 = {L"2001:db8::5"};
-    sample.asOf = 14000;
-    CHECK(alerts.evaluate(sample, notify).empty());
-    sample.asOf = 24000;
-    CHECK(!alerts.evaluate(sample, notify).empty());
-    sample.net.address.v4.clear();
-    CHECK(!sample.net.address.empty());
-    sample.asOf = 330000;
-    CHECK(alerts.evaluate(sample, notify).empty());
-    sample.asOf = 340000;
-    CHECK(!alerts.evaluate(sample, notify).empty());
     return 0;
 }
 
@@ -556,7 +591,7 @@ int testDetailCache() {
     return 0;
 }
 
-int testExpiryAndThresholds() {
+int testExpiryAndBattery() {
     PublicIpCache ip;
     auto a = parsePublicAddress("fl=test\r\nip=192.0.2.8\r\nloc=JP\r\n", IpRegion);
     CHECK(a.ip == L"192.0.2.8" && a.country == L"JP");
@@ -574,10 +609,6 @@ int testExpiryAndThresholds() {
     ip.complete({}, 301000);
     CHECK(ip.address.country.empty());
     CHECK(!ip.valid(301001) && ip.retry == 361000);
-    Threshold t;
-    CHECK(!t.crossed(1000, true, true) && !t.crossed(10999, true, true) && t.crossed(11000, true, true));
-    CHECK(!t.crossed(312000, true, true) && !t.crossed(313000, true, false));
-    CHECK(!t.crossed(314000, true, true) && t.crossed(324000, true, true));
     Pack pack;
     pack.charging = true;
     pack.watts = 20;
@@ -622,12 +653,12 @@ int main(int argc, char** argv) {
     int updateResult = testUpdates();
     winrt::uninit_apartment();
     if (updateResult || testProcesses() || testStartup() || testConfig() || testPreferenceActions() || testDetails() ||
-        testSelections() || testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() ||
-        testExpiryAndThresholds() || testPlacement())
+        testSelections() || testLayout() || testHistory() || testDetailCache() || testExpiryAndBattery() ||
+        testPlacement())
         return 1;
     puts("PASS: update policy and integrity, logon task policy, settings migration, preference actions, 255 masks, "
          "widget modes, units, deltas, 24h "
          "history, detail "
-         "cache, IP expiry, dual-stack network "
-         "alerts, battery and left placement");
+         "cache, IP expiry, "
+         "battery and left placement");
 }

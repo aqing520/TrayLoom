@@ -17,10 +17,18 @@ constexpr wchar_t const* names[] = {L"CPU",    L"GPU",  L"内存", L"网络", L"
                                     L"传感器", L"蓝牙", L"",     L"设置", L"系统概览"};
 constexpr wchar_t const* tags[] = {L"CPU", L"GPU", L"RAM", L"NET", L"I/O", L"BAT", L"TEMP", L"BT"};
 constexpr double missing = -1;
-enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, FormatCount };
+enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, Power, FormatCount };
+// Keep stored style numbers intact when a legacy presentation no longer has a chart.
+inline int displayStyle(int module, int style) {
+    if (module == Bluetooth && (style == Graphic || style == Bars))
+        return Numeric;
+    if (module == Battery && style == Numeric)
+        return Symbol;
+    return style;
+}
 inline bool validStyle(int i, int style) {
-    return style >= 0 && style < FormatCount && !(style == Dial && (i == Net || i == Sensors)) &&
-           !(i == CPU && style == Extra);
+    return style >= 0 && style < FormatCount && (style != Power || i == Sensors) &&
+           !(style == Dial && (i == Net || i == Sensors)) && !(i == CPU && style == Extra);
 }
 
 constexpr int spans[] = {1, 2, 3, 5, 10, 60, 360, 720, 1440};
@@ -34,11 +42,10 @@ struct Prefs {
     int mask = (1 << CPU) | (1 << GPU) | (1 << RAM) | (1 << Net), seconds = 1, theme = 0;
     std::array<int, Count> order{CPU, GPU, RAM, Net, Disk, Battery, Sensors, Bluetooth};
     std::array<int, Count> format{Numeric, Numeric, Numeric, Numeric, Numeric, Symbol};
-    std::array<int, Count> intervals{0, 0, 0, 0, 0, 5, 5, 30}, padding{}, alerts{};
-    int gap = 0, rows = 5, rankSeconds = 2, volume = 0, adapter = 0, graphics = 0, highBattery = 0;
-    bool archive = false, combined = false, separator = false, merge = true, cores = true, hotkeys = false,
-         fahrenheit = false;
-    bool bits = false, reverse = false, probe = false, hideFull = false;
+    std::array<int, Count> intervals{0, 0, 0, 0, 0, 5, 5, 30}, padding{};
+    int gap = 0, rows = 5, rankSeconds = 2, volume = 0, adapter = 0, graphics = 0;
+    bool archive = false, combined = false, separator = false, merge = true, cores = true, hotkeys = false;
+    bool probe = false, hideFull = false;
     int publicIp = IpRegion;
     bool floating = false, cpuTemp = true, gpuTemp = true, english = true;
     const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return english ? en : zh; }
@@ -195,6 +202,7 @@ struct Frame {
     double vram = missing, vramTotal = missing, watts = missing, mhz = missing;
     double ram = missing, ramTotal = missing, committed = missing, commitLimit = missing;
     SYSTEM_POWER_STATUS power{};
+    bool noBattery() const { return power.BatteryFlag != 255 && (power.BatteryFlag & 128) != 0; }
     std::vector<double> cores;
     std::vector<Process> top;
     Module ranking = Closed;

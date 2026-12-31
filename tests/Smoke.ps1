@@ -237,9 +237,6 @@ try {
     CaptureWindow $panel cpu
     SelectOption $panel 256 183 1
     CaptureWindow $panel history
-    Click $panel 160 599
-    CaptureWindow $panel samples
-    Click $panel 23 20
     if ($MeasureSeconds -gt 0) {
         Send $panel 0x100 27
         Start-Sleep -Seconds 3
@@ -265,21 +262,7 @@ try {
         if ($n -eq 3) {
             $compact=Bounds $panel
             $height=[math]::Round(($compact.b-$compact.t)*322/($compact.r-$compact.l))
-            if ([math]::Min([math]::Abs($height-765),[math]::Abs($height-721)) -gt 2) { throw 'Network did not open collapsed' }
-            Click $panel 264 ($height-20)
-            $expanded=Bounds $panel
-            if ([math]::Abs(($expanded.b-$expanded.t)*322/($expanded.r-$expanded.l)-($height+66)) -gt 2) { throw 'Advanced did not expand' }
-            CaptureWindow $panel network-advanced
-            Click $panel 157 ($height+46)
-            Click $panel 24 20
-            Click $panel 264 ($height+46)
-            $again=Bounds $panel
-            if ($again.t -ne $compact.t -or $again.b -ne $compact.b) { throw 'Advanced did not collapse after returning from samples' }
-            Click $panel 264 ($height-20)
-            Send $bar 0x111 112
-            Send $bar 0x111 113
-            $again=Bounds (Window Panel)
-            if ($again.b-$again.t -ne $compact.b-$compact.t) { throw 'Network retained expanded state after reopening' }
+            if ([math]::Min([math]::Abs($height-687),[math]::Abs($height-643)) -gt 2) { throw 'Unexpected network height' }
         }
         if ($n -eq 4) { SelectOption $panel 67 273 1; Start-Sleep -Milliseconds 1500; CaptureWindow $panel volume }
     }
@@ -287,7 +270,7 @@ try {
     $panel=Window Panel
     CaptureWindow $panel dashboard
     $r=Bounds $panel
-    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-320) -gt 2) { throw 'Expected four default modules' }
+    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-286) -gt 2) { throw 'Expected four default modules' }
     Click $panel 37 70
     Click $panel 297 19
     CaptureWindow $panel settings
@@ -296,6 +279,15 @@ try {
     Click $panel 44 56
     Click $panel 40 281
     Click $panel 40 319
+    # Sensor modes keep legacy style IDs, while Power is appended after Label.
+    SelectOption $panel 120 362 4
+    if ((Get-Content $iniPath) -notcontains 'Style6=4') { throw 'Fan mode was not selected' }
+    SelectOption $panel 120 362 6
+    if ((Get-Content $iniPath) -notcontains 'Style6=7') { throw 'Power mode was not selected' }
+    SelectOption $panel 120 362 0
+    SelectOption $panel 120 402 2
+    if ((Get-Content $iniPath) -notcontains 'Style7=4') { throw 'Bluetooth count was not selected' }
+    SelectOption $panel 120 402 0
     SelectOption $panel 120 122 -2
     SelectOption $panel 120 122 1
     SelectOption $panel 120 242 1
@@ -310,17 +302,23 @@ try {
     CaptureWindow $panel english-appearance
     Click $panel 151 464
     if (!(Get-Content $iniPath -Raw).Contains('English=0')) { throw 'Chinese switch was not saved' }
+    CaptureWindow $panel chinese-appearance
+    Click $panel 208 56
+    CaptureWindow $panel chinese-sampling
+    Click $panel 283 56
+    CaptureWindow $panel chinese-about
+    Click $panel 120 56
     Click $panel 253 464
     Click $panel 201 108
     Click $panel 44 154
     Click $panel 44 187
     Click $panel 44 226
     CaptureWindow $panel light-settings
-    Click $panel 170 56
+    Click $panel 208 56
     Click $panel 201 102
     $initial=Get-Content $iniPath -Raw
     if (!$initial.Contains('Merge=1')) { throw 'Expected grouping by default' }
-    Click $panel 54 274
+    Click $panel 54 329
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Expected IP and region by default' }
     SelectOption $panel 240 406 0
     SelectOption $panel 240 406 -2
@@ -331,19 +329,19 @@ try {
     if (!(Get-Content $iniPath -Raw).Contains('PublicIp=2')) { throw 'Region lookup was not selected' }
     SelectOption $panel 240 406 0
     CaptureWindow $panel sampling
-    Click $panel 236 56
-    CaptureWindow $panel alerts
     Click $panel 283 56
     CaptureWindow $panel english-about
     Click $panel 52 56
     CaptureWindow $panel widgets
     CaptureWindow $bar expanded
+    $expanded=Bounds (StripWindow)
+    $expandedWidth=$expanded.r-$expanded.l
     Send $panel 0x100 27
     if ((Window Panel) -ne [intptr]::Zero) { throw 'Escape did not destroy panel' }
     Click $bar 21 15
     $panel=Window Panel
     $r=Bounds $panel
-    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-422) -gt 2) { throw 'Combined click did not open six-module dashboard' }
+    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-388) -gt 2) { throw 'Combined click did not open six-module dashboard' }
     Send $bar 0x111 105
     CaptureWindow $panel paused
     Send $bar 0x111 105
@@ -365,12 +363,12 @@ try {
     Launch
     Start-Sleep -Milliseconds 500
     $r=Bounds (StripWindow)
-    if ([math]::Abs(($r.r-$r.l)*96/[Win]::GetDpiForWindow($bar)-491) -gt 1) { throw 'Preferences did not survive restart' }
+    if ([math]::Abs(($r.r-$r.l)-$expandedWidth) -gt 1) { throw 'Preferences did not survive restart' }
     Send $bar 0x111 101
     $panel=Window Panel
     CaptureWindow $panel english-restart
-    Click $panel 170 56
-    Click $panel 54 274
+    Click $panel 208 56
+    Click $panel 54 329
     if (!(Get-Content $iniPath -Raw).Contains('Merge=1')) { throw 'Grouping preference did not persist' }
     Click $panel 125 55
     Click $panel 152 464
@@ -378,24 +376,25 @@ try {
     StopApp
     $histFile=Join-Path $dir.FullName 'TrayLoom.history'
     if (Test-Path $histFile) { throw 'History was written without opt-in' }
-    Set-Content -Encoding ASCII -LiteralPath $iniPath -Value "[TrayLoom]`r`nModules=15`r`nCharts=1`r`nPosition0=99`r`nRows=0"
+    Set-Content -Encoding ASCII -LiteralPath $iniPath -Value "[TrayLoom]`r`nModules=15`r`nCharts=1`r`nPosition0=99`r`nRows=0`r`nBits=1`r`nFahrenheit=1`r`nAlert0=90"
     Launch
     $r=Bounds (StripWindow)
     if ([math]::Abs(($r.r-$r.l)*96/[Win]::GetDpiForWindow($bar)-354) -gt 1) { throw 'Legacy charts migration failed' }
     Click $bar 21 15
     $r=Bounds (Window Panel)
-    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-481) -gt 2) { throw 'Zero rows was ignored' }
+    if ([math]::Abs(($r.b-$r.t)*322/($r.r-$r.l)-450) -gt 2) { throw 'Zero rows was ignored' }
     Send $bar 0x111 101
     $panel=Window Panel
-    Click $panel 170 56
+    Click $panel 208 56
     Click $panel 94 471
+    if (Select-String -LiteralPath $iniPath -Pattern '^(Bits|Fahrenheit|Alert0)=') { throw 'Obsolete keys survived a save' }
     Start-Sleep -Milliseconds 1300
     StopApp
     if ((Get-Item $histFile).Length -le 8) { throw 'Opt-in history was not saved' }
     Launch
     Send $bar 0x111 101
     $panel=Window Panel
-    Click $panel 170 56
+    Click $panel 208 56
     Click $panel 94 471
     StopApp
     if ((Get-Item $histFile).Length -ne 8) { throw 'Disabling did not clear local history' }

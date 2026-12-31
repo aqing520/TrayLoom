@@ -19,10 +19,60 @@ bool rounded(int x, int y, int width, int height, int radius) {
     int dy = std::max(0, radius - std::min(y, height - 1 - y));
     return dx * dx + dy * dy <= radius * radius;
 }
+// Icon coordinates are in DIPs relative to the icon centre.
+bool stroke(double x, double y, double ax, double ay, double bx, double by, double radius) {
+    const double dx = bx - ax, dy = by - ay;
+    const double t = std::clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0., 1.);
+    x -= ax + t * dx;
+    y -= ay + t * dy;
+    return x * x + y * y <= radius * radius;
+}
+bool bluetoothMark(double x, double y) {
+    y = std::abs(y);
+    return (std::abs(x) <= .85 && y <= 10) || stroke(x, y, 0, 10, 6, 5, .85) || stroke(x, y, 0, 0, 6, 5, .85) ||
+           stroke(x, y, 0, 0, -5, 4.2, .85);
+}
+bool fanMark(double x, double y) {
+    const double r = x * x + y * y;
+    if (r < 2 || (r > 35 && r <= 45))
+        return true;
+    if (r < 4 || r > 29)
+        return false;
+    // Four swept blades.
+    for (int k = 0; k < 4; ++k) {
+        double u = x - 1.1, v = y - 3;
+        if (u * u * .45 + v * v * .19 < 1)
+            return true;
+        const double oldX = x;
+        x = y;
+        y = -oldX;
+    }
+    return false;
+}
+bool batteryMark(double x, double y, double level, bool charging) {
+    if (x >= 13 && x <= 15 && std::abs(y) <= 2.5)
+        return true;
+    double dx = std::max(0., std::abs(x) - 8), dy = std::max(0., std::abs(y) - 3);
+    const double r = dx * dx + dy * dy;
+    if (r > 12.25)
+        return false;
+    if (r >= 5.29)
+        return true;
+    return r <= 1.44 && x < -9.2 + 18.4 * level && !(charging && std::abs(x) < 4);
+}
+bool lightning(double x, double y) {
+    if (y > 0) {
+        x = -x;
+        y = -y;
+    }
+    return y >= -7 && x >= -4 - .8 * y && x <= .8 - .16 * y;
+}
 } // namespace
 void Strip::draw(POINT pos, HDC print) const {
     auto px = [&](int v) { return MulDiv(v, dpi, 96); };
     const int w = px(layout.width), h = px(barHeight);
+    if (w <= 0 || h <= 0)
+        return;
     Theme theme(dark);
     HDC dc = CreateCompatibleDC(nullptr);
     BITMAPINFO info{};
@@ -55,7 +105,7 @@ void Strip::draw(POINT pos, HDC print) const {
         return font(size, L"Segoe UI");
     };
     HFONT small = uiFont(11), big = uiFont(14), digits = uiFont(12);
-    HFONT chinese = font(12, L"Microsoft YaHei UI"), icon = font(18, L"Segoe MDL2 Assets");
+    HFONT icon = font(18, L"Segoe MDL2 Assets");
     auto oldFont = SelectObject(dc, small);
     auto pen = CreatePen(PS_SOLID, std::max(1, px(1)), RGB(255, 255, 255));
     auto oldPen = SelectObject(dc, pen);
@@ -68,9 +118,23 @@ void Strip::draw(POINT pos, HDC print) const {
         MoveToEx(dc, px(x), px(y), nullptr);
         LineTo(dc, px(xx), px(yy));
     };
+    // Supersample only the icon bounds into the same coverage mask as GDI text.
+    auto mark = [&](int cx, int cy, int halfWidth, int halfHeight, auto shape) {
+        GdiFlush();
+        const double scale = 96. / dpi;
+        for (int y = std::max(0, px(cy - halfHeight)); y < std::min(h, px(cy + halfHeight)); ++y)
+            for (int x = std::max(0, px(cx - halfWidth)); x < std::min(w, px(cx + halfWidth)); ++x) {
+                unsigned count = 0;
+                for (int sy = 0; sy < 4; ++sy)
+                    for (int sx = 0; sx < 4; ++sx)
+                        count += shape((x + (sx + .5) / 4) * scale - cx, (y + (sy + .5) / 4) * scale - cy);
+                if (count)
+                    pixels[y * w + x] = (255 * count + 8) / 16;
+            }
+    };
     for (int i : prefs.order)
         if (layout.right[i]) {
-            int l = layout.left[i], r = layout.right[i], style = prefs.format[i];
+            int l = layout.left[i], r = layout.right[i], style = displayStyle(i, prefs.format[i]);
             int inset = (prefs.padding[i] + prefs.gap) / 2;
             int x0 = px(l), x1 = px(r);
             if (prefs.separator && l)
@@ -78,39 +142,63 @@ void Strip::draw(POINT pos, HDC print) const {
             l += inset;
             r -= inset;
             bool graph = style == Graphic || style == Bars;
-            int end = r - (graph ? 43 : 0);
+            int end = r - (graph ? Layout::graphWidth : 0);
             auto v = data.metrics[i];
             bool pair = (i == Net || i == Disk) && (style == Numeric || graph);
-            bool reversed = i == Net && prefs.reverse;
+            const bool battery = i == Battery && style == Symbol;
+            const bool charging = battery && data.power.BatteryFlag != 255 && (data.power.BatteryFlag & 8);
+            const bool bluetooth = i == Bluetooth && (style == Numeric || style == Extra || style == Symbol);
+            const bool sensors = i == Sensors && (style == Numeric || style == Extra || style == Power);
+            const int centre = (l + end) / 2;
             if (pair) {
-                for (int j : {0, 1}) {
-                    int mid = j ? 26 : 10;
-                    bool down = bool(j) != reversed;
-                    double speedValue = down ? v.value : v.other;
-                    if (i == Net) {
-                        text(digits, rate(speedValue, prefs.bits), l + 19, mid - 9, end - l - 19, 18, DT_LEFT);
-                    } else {
-                        auto [number, label] = speed(speedValue);
-                        text(prefs.english ? digits : chinese, down ? prefs.tr(L"读", L"R") : prefs.tr(L"写", L"W"),
-                             l + 4, mid - 9, 20, 18);
-                        text(digits, number, end - 72, mid - 9, 30, 18, DT_RIGHT);
-                        text(digits, label, end - 38, mid - 9, 36, 18, DT_LEFT);
-                    }
+                for (int row : {0, 1}) {
+                    const int mid = row ? 26 : 10;
+                    const bool other = i == Net ? row == 0 : row == 1;
+                    auto [number, unit] = speed(other ? v.other : v.value);
+                    if (i == Disk)
+                        text(digits, row ? L"W" : L"R", l + 1, mid - 9, 16, 18);
+                    text(digits, number, l + 17, mid - 9, 25, 18, DT_RIGHT);
+                    text(digits, unit, l + 45, mid - 9, end - l - 45, 18, DT_LEFT);
                 }
-            } else if (style == Symbol && i == Battery) {
-                SelectObject(dc, GetStockObject(NULL_BRUSH));
-                RoundRect(dc, px(l + 4), px(12), px(l + 27), px(26), px(4), px(4));
-                segment(l + 28, 16, l + 28, 22);
-                int fill = int(17 * std::max(0., v.value) / 100);
-                if (fill > 0) {
-                    RECT rect{px(l + 7), px(15), px(l + 7 + fill), px(23)};
-                    FillRect(dc, &rect, HBRUSH(GetStockObject(WHITE_BRUSH)));
+            } else if (battery) {
+                const int cx = centre - 17;
+                const double level = std::clamp(v.value / 100., 0., 1.);
+                mark(cx, 19, 16, 10, [&](double x, double y) {
+                    return batteryMark(x, y, level, charging) || (charging && lightning(x * 1.25, y * 1.25));
+                });
+                text(digits, percent(v.value), centre, 10, 32, 18);
+            } else if (bluetooth) {
+                if (style == Symbol)
+                    mark(centre, 19, 8, 12, bluetoothMark);
+                else {
+                    auto value = style == Extra || v.value < 0 ? num(data.connected) : percent(v.value);
+                    SelectObject(dc, digits);
+                    SIZE extent{};
+                    GetTextExtentPoint32W(dc, value.c_str(), int(value.size()), &extent);
+                    const int start = centre - (5 + MulDiv(extent.cx, 96, dpi)) / 2;
+                    mark(start, 19, 8, 12, bluetoothMark);
+                    text(digits, value, start + 11, 10, end - start - 11, 18, DT_LEFT);
                 }
-                bool charging = data.power.BatteryFlag != 255 && (data.power.BatteryFlag & 8);
-                if (data.power.ACLineStatus == 1)
-                    text(charging && !prefs.english ? chinese : small, charging ? prefs.tr(L"充电", L"CHG") : L"AC",
-                         l + 29, 2, end - l - 29, 16);
-                text(digits, percent(v.value), l + 29, data.power.ACLineStatus == 1 ? 15 : 8, end - l - 29, 22);
+            } else if (sensors) {
+                const bool fans = style == Extra;
+                const bool power = style == Power;
+                const SensorReadings readings(data, style);
+                const bool both = SensorReadings::valid(readings.first) && SensorReadings::valid(readings.second);
+                for (int row : {0, 1}) {
+                    double value = row ? readings.second : readings.first;
+                    if (!SensorReadings::valid(value))
+                        continue;
+                    const int mid = both ? (row ? 26 : 10) : 19;
+                    if (fans) {
+                        mark(l + 12, mid, 8, 8, fanMark);
+                        text(digits, num(value), l + 22, mid - 9, end - l - 26, 18, DT_RIGHT);
+                        continue;
+                    } else
+                        text(digits, row ? L"GPU" : L"CPU", l + 2, mid - 9, 28, 18);
+                    const int split = end - 22;
+                    text(digits, num(value), l + 26, mid - 9, split - l - 29, 18, DT_RIGHT);
+                    text(digits, power ? L"W" : L"°C", split, mid - 9, end - split, 18, DT_LEFT);
+                }
             } else if (style == Symbol) {
                 constexpr const wchar_t* glyph[] = {L"\xe9d9", L"\xe7f4", L"\xe964", L"\xe968",
                                                     L"\xeda2", L"\xe83f", L"\xe9ca", L"\xe702"};
@@ -159,27 +247,16 @@ void Strip::draw(POINT pos, HDC print) const {
                                          : num(data.power.BatteryLifeTime / 60., 0, L" min");
                             break;
                         case Disk:
-                            title = data.disk.drive + prefs.tr(L" 可用", L" free");
+                            title = data.disk.drive + L" free";
                             number = data.disk.total > 0 ? gib(data.disk.total - data.disk.used) : L"—";
                             break;
                         case Net:
                             number = data.net.link;
                             break;
-                        case Sensors:
-                            title = L"FAN 0";
-                            number = num(data.sensors.fan0, 0, L" RPM");
-                            break;
-                        case Bluetooth:
-                            number = num(data.connected, 0, prefs.tr(L" 台", L""));
-                            break;
                     }
-                } else {
-                    if (i == Battery && data.power.ACLineStatus == 1)
-                        title = (data.power.BatteryFlag != 255 && (data.power.BatteryFlag & 8)) ? L"BAT +" : L"AC";
                 }
-                text(i == Disk && style == Extra && !prefs.english ? chinese : small, title, l, 2, end - l, 16);
-                bool deviceCount = i == Bluetooth && (style == Extra || v.value < 0);
-                HFONT valueFont = deviceCount && !prefs.english ? chinese : number.size() > 5 ? digits : big;
+                text(small, title, l, 2, end - l, 16);
+                HFONT valueFont = number.size() > 5 ? digits : big;
                 text(valueFont, number.empty() ? L"—" : number, l, 15, end - l, 22);
             }
             if (graph) {
@@ -206,7 +283,7 @@ void Strip::draw(POINT pos, HDC print) const {
                         int x = px(r - 5) - int(age * px(36) / span);
                         int base = px(pair ? 19 : 31);
                         int dy = int(std::clamp(val / scale, 0., 1.) * px(pair ? 13 : 24));
-                        int y = base + (pair && (bool(k) != reversed) ? -dy : pair ? dy : -dy);
+                        int y = base + (pair && (i == Net ? k == 0 : k == 1) ? dy : -dy);
                         if (style == Bars) {
                             MoveToEx(dc, x, base, nullptr);
                             LineTo(dc, x, y);
@@ -221,7 +298,7 @@ void Strip::draw(POINT pos, HDC print) const {
             // Convert the GDI grayscale coverage mask to premultiplied BGRA; alpha 1 keeps gaps clickable.
             GdiFlush();
             bool highlight = hover == i || active == i;
-            int edge = px(end), markerEnd = px(l + (i == Net ? 16 : 24));
+            int edge = px(end), markerEnd = px(l + 17);
             unsigned primaryInk = theme.orange;
             if (pair && i == Net) {
                 primaryInk = dark ? 0xff5858 : 0xe03238;
@@ -236,8 +313,9 @@ void Strip::draw(POINT pos, HDC print) const {
                             pixels[y * w + x] = unsigned(255 * coverage + 0.5);
                         }
             }
-            bool hasTitle =
-                !pair && style != Label && (style != Symbol || (i == Battery && data.power.ACLineStatus == 1));
+            const bool hasTitle = !pair && !battery && !bluetooth && !sensors && style != Label && style != Symbol;
+            const int iconEnd = px(centre);
+            const bool lowBattery = battery && v.value >= 0 && v.value <= 20;
             int radius = px(6);
             for (int y = 0; y < h; ++y)
                 for (int x = x0; x < x1; ++x) {
@@ -246,8 +324,12 @@ void Strip::draw(POINT pos, HDC print) const {
                     unsigned ink = theme.text;
                     if (x == x0 && prefs.separator)
                         ink = theme.muted;
+                    else if (charging && x < iconEnd)
+                        ink = dark ? 0x53df85 : 0x09843f;
+                    else if (lowBattery && !charging && x < iconEnd)
+                        ink = dark ? 0xff5858 : 0xe03238;
                     else if (pair && (x < markerEnd || (graph && x >= edge)))
-                        ink = ((y < h / 2) != reversed) ? primaryInk : theme.blue;
+                        ink = y < h / 2 ? primaryInk : theme.blue;
                     else if ((graph && x >= edge) || (style == Dial && y > px(14)))
                         ink = theme.blue;
                     else if (hasTitle && y < px(18))
@@ -274,7 +356,7 @@ void Strip::draw(POINT pos, HDC print) const {
     SelectObject(dc, oldFont);
     SelectObject(dc, oldPen);
     SelectObject(dc, original);
-    for (HFONT f : {small, big, digits, chinese, icon})
+    for (HFONT f : {small, big, digits, icon})
         DeleteObject(f);
     DeleteObject(pen);
     DeleteObject(bitmap);

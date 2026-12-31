@@ -23,28 +23,23 @@ inline wstring gib(double x) {
 struct Speed {
     wstring value, unit;
 };
-inline Speed speed(double bytes, bool bits = false) {
-    if (bits)
-        bytes *= 8;
-    if (bytes < 0)
+inline Speed speed(double bytes) {
+    if (bytes < 0 || !std::isfinite(bytes))
         return {L"—", L""};
-    constexpr auto units = std::array{L"B/s", L"KB/s", L"MB/s", L"GB/s", L"TB/s"};
-    constexpr auto bitUnits = std::array{L"b/s", L"Kb/s", L"Mb/s", L"Gb/s", L"Tb/s"};
+    constexpr auto units = std::array{L"B/s", L"KB/s", L"MB/s", L"GB/s"};
     size_t i = 0;
     while (bytes >= 999.5 && i + 1 < units.size()) {
         bytes /= 1000;
         ++i;
     }
-    return {num(bytes, i && bytes < 9.95 ? 1 : 0), bits ? bitUnits[i] : units[i]};
+    return {num(bytes, i && bytes < 9.95 ? 1 : 0), units[i]};
 }
-inline wstring rate(double x, bool bits = false) {
-    auto s = speed(x, bits);
-    return s.value + L" " + s.unit;
+inline wstring rate(double bytes) {
+    auto s = speed(bytes);
+    return s.unit.empty() ? s.value : s.value + L" " + s.unit;
 }
-inline wstring degrees(double c, bool fahrenheit, bool compact = false) {
-    if (c < 0)
-        return L"—";
-    return num(fahrenheit ? 32 + c * 1.8 : c, 0, compact ? L"°" : fahrenheit ? L" °F" : L" °C");
+inline wstring degrees(double c) {
+    return num(c, 0, L" °C");
 }
 
 inline double fraction(const Frame& s, int i) {
@@ -56,7 +51,7 @@ inline double fraction(const Frame& s, int i) {
 }
 inline wstring single(const Frame& s, int i, const Prefs& p) {
     if (i == Sensors)
-        return degrees(s.metrics[i].value, p.fahrenheit, true);
+        return degrees(s.metrics[i].value);
     if (i == Bluetooth && s.metrics[i].value < 0)
         return num(s.connected, 0, p.tr(L" 台", L""));
     return percent(fraction(s, i));

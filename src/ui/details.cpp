@@ -1,5 +1,5 @@
 #include "panel_view.h"
-#include <span>
+#include <initializer_list>
 
 namespace trayloom {
 using namespace D2D1;
@@ -18,9 +18,6 @@ void PanelView::processes(int start) {
     const wchar_t* titles[] = {tr(L"进程 CPU 占用", L"Top CPU"), tr(L"进程最忙 GPU 引擎", L"Busiest GPU engine"),
                                tr(L"进程工作集", L"Working set"), netTitle,
                                tr(L"进程读写 · 含非磁盘 I/O", L"Process I/O · all sources")};
-    if (m == Net && s.networkRank == NetworkRank::Connections)
-        text(tr(L"速率统计不可用，按已建立的 TCP 连接数排序", L"Rates unavailable · Ranked by TCP connections"), 12,
-             start - 18.f, 298, 11, c.muted, center);
     bool previous = s.rankWarming && !s.top.empty();
     if (ui.selectedProcess.pid)
         section(L"PID " + std::to_wstring(ui.selectedProcess.pid) +
@@ -75,8 +72,8 @@ void PanelView::processes(int start) {
         const double value = member ? member->value : item.value;
         const double upload = member ? member->upload : item.upload;
         if (rates) {
-            text(L"↓ " + rate(value, prefs.bits), 125, y, 88, 11, c.text, right, true);
-            text(L"↑ " + rate(upload, prefs.bits), 215, y, 90, 11, c.text, right, true);
+            text(L"↓ " + rate(value), 125, y, 88, 11, c.text, right, true);
+            text(L"↑ " + rate(upload), 215, y, 90, 11, c.text, right, true);
             continue;
         }
         text(m == RAM    ? num(value / 1048576, 1, L" MiB")
@@ -140,16 +137,16 @@ void PanelView::processorDetails() {
         else
             text(tr(L"指向柱图查看各线程占用", L"Hover over a bar to inspect a thread"), 15, 384, 292, 12, c.muted,
                  center);
-    } else {
-        text(prefs.cores ? tr(L"等待核心采样…", L"Waiting for core samples…")
-                         : tr(L"逻辑处理器柱图已关闭", L"Processor bars are off"),
-             15, 350, 292, 12, c.muted, center);
+    } else if (prefs.cores) {
+        text(tr(L"等待核心采样…", L"Waiting for core samples…"), 15, 350, 292, 12, c.muted, center);
     }
+    const float kernelY = prefs.cores ? 406.f : 328.f;
     text(tr(L"系统  ", L"Kernel ") + percent(s.kernel, 1) + tr(L"     用户  ", L"   User ") +
              percent(s.kernel < 0 ? -1 : std::max(0., s.metrics[CPU].value - s.kernel), 1),
-         15, 406, 292, 12, c.muted, center);
+         15, kernelY, 292, 12, c.muted, center);
     row(tr(L"均值  1 / 5 / 15 分钟", L"Avg  1 / 5 / 15 min"),
-        percent(s.averages[0], 1) + L"   " + percent(s.averages[1], 1) + L"   " + percent(s.averages[2], 1), 430);
+        percent(s.averages[0], 1) + L"   " + percent(s.averages[1], 1) + L"   " + percent(s.averages[2], 1),
+        kernelY + 24);
 }
 
 void PanelView::gpuEngines() {
@@ -196,78 +193,62 @@ void PanelView::ipField(const wchar_t* key, const wstring& value, float y, float
 void PanelView::networkDetails() {
     auto& n = s.net;
     auto label = prefs.adapter ? tr(L"接口 ", L"Interface ") + num(prefs.adapter) : tr(L"自动汇总", L"All active");
-    button(Device, 14, 261, 294, 26, label + L"  ·  " + (n.adapter.empty() ? tr(L"未连接", L"Offline") : n.adapter),
-           true);
-    ipField(tr(L"链路速率", L"Link speed"), n.link, 306);
-    struct AddressRow {
-        const wchar_t* key;
-        const std::vector<wstring>& values;
-    };
-    const AddressRow rows[] = {{tr(L"本地 IPv4", L"Local IPv4"), n.address.v4},
-                               {tr(L"网关", L"Gateway"), n.gateway.v4},
-                               {L"DNS", n.dns.v4},
-                               {tr(L"本地 IPv6", L"Local IPv6"), n.address.v6},
-                               {tr(L"网关 IPv6", L"Gateway v6"), n.gateway.v6},
-                               {L"DNS IPv6", n.dns.v6}};
-    auto visible = std::span(rows).first(ui.showIPv6 ? 6 : 3);
-    int pages = 1;
-    for (auto& entry : visible)
-        pages = std::max(pages, int(entry.values.size()));
-    int page = ui.more % pages;
-    float y = 328;
-    for (auto& [key, values] : visible) {
+    const auto& local = n.address.v4;
+    const auto& gateway = n.gateway.v4;
+    const auto& dns = n.dns.v4;
+    const int pages = std::max({1, int(local.size()), int(gateway.size()), int(dns.size())});
+    const int page = ui.more % pages;
+    button(Device, 14, 261, pages > 1 ? 216 : 294, 26,
+           label + L"  ·  " + (n.adapter.empty() ? tr(L"未连接", L"Offline") : n.adapter), true);
+    if (pages > 1)
+        button(More, 235, 261, 73, 26, tr(L"地址  ", L"IPs  ") + num(page + 1) + L"/" + num(pages));
+    auto address = [page](const std::vector<wstring>& values) -> wstring {
         int index = values.size() == 1 ? 0 : page;
-        ipField(key, index < int(values.size()) ? values[index] : L"—", y);
-        y += 22;
-    }
-    ipField(tr(L"物理地址", L"MAC"), n.mac, y);
+        return index < int(values.size()) ? values[index] : L"—";
+    };
+    ipField(tr(L"本地 IPv4", L"Local IPv4"), address(local), 303);
     bool valid = prefs.publicIp && n.publicExpires > GetTickCount64();
-    bool hidePublicV6 = !ui.showIPv6 && n.publicIp.find(L':') != wstring::npos;
     bool badge = valid && prefs.publicIp == IpRegion && !n.country.empty();
     if (badge) {
-        box(278, y + 13, 27, 18, 5, c.selected);
-        text(n.country, 278, y + 22, 27, 11, c.text, center, true);
+        box(278, 314, 27, 18, 5, c.selected);
+        text(n.country, 278, 323, 27, 11, c.text, center, true);
     }
     ipField(tr(L"公网 IP", L"Public IP"),
             !prefs.publicIp ? tr(L"未启用", L"Off")
             : !valid        ? (n.publicStatus.empty() ? L"—" : n.publicStatus.get(prefs.english))
-            : hidePublicV6  ? tr(L"IPv6 · 见高级信息", L"IPv6 · See Advanced")
                             : n.publicIp,
-            y + 22, badge ? 185.f : 219.f);
+            323, badge ? 185.f : 219.f);
     ipField(tr(L"延迟 / 抖动", L"RTT / jitter"),
-            prefs.probe ? num(n.latency, 1, L" ms") + L" / " + num(n.jitter, 1, L" ms") : tr(L"未启用", L"Off"),
-            y + 44);
+            prefs.probe ? num(n.latency, 1, L" ms") + L" / " + num(n.jitter, 1, L" ms") : tr(L"未启用", L"Off"), 343);
+    ipField(tr(L"网关", L"Gateway"), address(gateway), 363);
+    ipField(L"DNS", address(dns), 383);
+    ipField(tr(L"链路速率", L"Link speed"), n.link, 403);
+    ipField(tr(L"物理地址", L"MAC"), n.mac, 423);
     if (!n.status.empty())
-        text(n.status.get(prefs.english), 14, y + 65, 294, 11, c.muted, center);
-    section(L"Wi-Fi", y + 89, 29);
+        text(n.status.get(prefs.english), 14, 443, 294, 11, c.muted, center);
+    section(L"Wi-Fi", 461, 29);
     const auto& wifi = n.wifi;
     if (wifi.quality >= 0) {
-        ipField(tr(L"网络名称", L"SSID"), wifi.ssid, y + 112);
-        ipField(L"BSSID", wifi.bssid, y + 134);
+        ipField(tr(L"网络名称", L"SSID"), wifi.ssid, 479);
+        ipField(L"BSSID", wifi.bssid, 496);
         auto channel = wifi.channel ? num(wifi.channel) : L"—";
         ipField(tr(L"协议 / 信道", L"PHY / Ch."), (wifi.protocol.empty() ? L"—" : wifi.protocol) + L"  /  " + channel,
-                y + 156);
-        text(tr(L"信号质量", L"Signal"), 17, y + 178, 66, 12, c.muted);
-        box(86, y + 175, 167, 6, 3, c.track);
+                513);
+        text(tr(L"信号质量", L"Signal"), 17, 530, 66, 12, c.muted);
+        box(86, 527, 167, 6, 3, c.track);
         if (wifi.quality > 0)
-            box(86, y + 175, 1.67f * wifi.quality, 6, 3, c.blue);
-        text(percent(wifi.quality), 257, y + 178, 48, 12, c.text, right, true);
+            box(86, 527, 1.67f * wifi.quality, 6, 3, c.blue);
+        text(percent(wifi.quality), 257, 530, 48, 12, c.text, right, true);
     } else {
         auto message = !n.wireless    ? tr(L"当前接口未连接 Wi-Fi", L"No Wi-Fi on the selected interface")
                        : wifi.denied  ? tr(L"Windows 未授权读取 Wi-Fi 详情", L"Windows denied Wi-Fi access")
                        : n.localReady ? tr(L"系统未提供 Wi-Fi 详情", L"Wi-Fi details unavailable")
                                       : tr(L"正在读取 Wi-Fi…", L"Reading Wi-Fi…");
-        text(message, 14, y + 114, 294, 13, c.text, center);
+        text(message, 14, 480, 294, 13, c.text, center);
         if (wifi.denied)
-            text(tr(L"可在 Windows 设置中检查位置权限", L"Check location access in Windows Settings"), 14, y + 136, 294,
-                 11, c.muted, center);
+            text(tr(L"可在 Windows 设置中检查位置权限", L"Check location access in Windows Settings"), 14, 498, 294, 11,
+                 c.muted, center);
     }
-    int footer = ui.height(prefs) - 32;
-    if (pages > 1)
-        button(More, 12, footer, 90, 25, tr(L"地址  ", L"IPs  ") + num(page + 1) + L"/" + num(pages));
-    control(Advanced, 220, footer, 92, 25, ui.showIPv6);
-    text(tr(L"高级信息", L"Advanced"), 222, footer + 12.5f, 69, 12, c.text, center);
-    text(ui.showIPv6 ? L"\xe70d" : L"\xe70e", 291, footer + 12.5f, 16, 10, c.text, center, false, true);
 }
 
 void PanelView::diskDetails() {
@@ -288,80 +269,174 @@ void PanelView::diskDetails() {
         wstring(d.health.empty() ? L"—" : d.health.get(prefs.english)) + d.partial.get(prefs.english) + L" / " +
             (d.reliability.empty() ? L"—" : d.reliability.get(prefs.english)),
         391);
-    row(tr(L"温度 / 磨损", L"Temp / wear"), degrees(d.temperature, prefs.fahrenheit) + L" / " + percent(d.wear), 412);
+    row(tr(L"温度 / 磨损", L"Temp / wear"), degrees(d.temperature) + L" / " + percent(d.wear), 412);
 }
 
 void PanelView::batteryDetails() {
-    auto& b = s.pack;
-    row(tr(L"剩余 / 满充容量", L"Left / full"), num(b.charge / 1000, 1) + L" / " + num(b.full / 1000, 1, L" Wh"), 308);
-    row(tr(L"设计容量", L"Design capacity"), num(b.design / 1000, 1, L" Wh"), 332);
-    row(tr(L"健康度（估算）", L"Health (est.)"), percent(b.design > 0 && b.full > 0 ? b.full * 100 / b.design : -1, 1),
-        356);
-    row(tr(L"循环次数", L"Cycles"), num(b.cycles), 380);
-    row(tr(L"预计充满（估算）", L"Time to full (est.)"), num(b.minutes(), 0, tr(L" 分钟", L" min")), 404);
-    section(tr(L"电池端读数", L"Battery"), 431, 44);
-    row(tr(L"电压 / 温度", L"Voltage / temp"), num(b.volts, 2, L" V") + L" / " + degrees(b.temp, prefs.fahrenheit),
-        455);
-    row(b.charging      ? tr(L"充电功率", L"Charge power")
-        : b.discharging ? tr(L"放电功率", L"Discharge power")
-                        : tr(L"电池功率", L"Battery power"),
-        num(b.watts, 2, L" W"), 479);
-    row(tr(L"电流（估算）", L"Current (est.)"), num(b.volts > 0 && b.watts >= 0 ? b.watts / b.volts : -1, 2, L" A"),
-        503);
-    button(EnergySettings, 13, 530, 147, 25, tr(L"Windows 应用耗电  ›", L"App battery usage  ›"));
+    const auto& b = s.pack;
+    if (s.noBattery()) {
+        text(tr(L"未检测到电池", L"No battery detected"), 15, 72, 292, 15, c.muted, center);
+        return;
+    }
+    overview();
+    text(b.name, 14, 160, 294, 11, c.muted, center);
+    chart(199);
+    auto summary = [&](float x, const wchar_t* label, const wstring& value) {
+        box(x, 304, 142, 55, 8, c.selected);
+        text(value, x, 322, 142, 18, c.text, center, true);
+        text(label, x, 344, 142, 12, c.muted, center);
+    };
+    summary(15, tr(L"健康度（估算）", L"Health (est.)"),
+            percent(b.design > 0 && b.full > 0 ? b.full * 100 / b.design : missing, 1));
+    summary(165, tr(L"循环次数", L"Cycles"), num(b.cycles));
+    row(tr(L"剩余 / 满充容量", L"Left / full"), num(b.charge / 1000, 1) + L" / " + num(b.full / 1000, 1, L" Wh"), 381);
+    row(tr(L"设计容量", L"Design capacity"), num(b.design / 1000, 1, L" Wh"), 405);
+    if (b.temp >= 0 && b.volts >= 0)
+        row(tr(L"电压 / 温度", L"Voltage / temp"), num(b.volts, 2, L" V") + L" / " + degrees(b.temp), 429);
+    else if (b.temp >= 0)
+        row(tr(L"温度", L"Temperature"), degrees(b.temp), 429);
+    else
+        row(tr(L"电压", L"Voltage"), num(b.volts, 2, L" V"), 429);
+    row(tr(L"电流（估算）", L"Current (est.)"),
+        num(b.volts > 0 && b.watts >= 0 ? b.watts / b.volts : missing, 2, L" A"), 453);
+    button(EnergySettings, 77, 469, 168, 24, tr(L"Windows 应用耗电  ›", L"App battery usage  ›"));
 }
 
 void PanelView::sensors() {
-    auto& t = s.sensors;
-    row(tr(L"风扇 0 / 1", L"Fan 0 / 1"), num(t.fan0) + L" / " + num(t.fan1, 0, L" RPM"), 307);
-    row(tr(L"GPU 风扇", L"GPU fan"), num(s.gpuFan, 0, L" RPM"), 330);
-    row(tr(L"CPU 0 / GPU 功率", L"CPU 0 / GPU power"), num(s.cpuWatts, 1, L" W") + L" / " + num(s.watts, 1, L" W"),
-        353);
-    row(tr(L"电池电压 / 温度", L"Battery V / temp"),
-        num(s.pack.volts, 2, L" V") + L" / " + degrees(s.pack.temp, prefs.fahrenheit), 376);
-    if (t.extra.empty()) {
-        text(tr(L"CPU 功率来自 RAPL 封装计量器", L"CPU power uses the RAPL package meter"), 15, 416, 292, 12, c.muted,
-             center);
-        text(tr(L"未上报的读数显示为 —", L"Missing readings appear as —"), 15, 442, 292, 12, c.muted, center);
-    } else {
-        int n = int(t.extra.size());
-        int first = (ui.more % ((n + 2) / 3)) * 3;
-        for (int i = first; i < std::min(first + 3, n); ++i)
-            row(t.extra[i].first, t.extra[i].second, 400.f + (i - first) * 23);
-        if (n > 3)
-            button(More, 14, 474, 84, 25, num(first / 3 + 1) + L" / " + num((n + 2) / 3));
+    const auto& t = s.sensors;
+    const SensorLayout layout(s, ui.more);
+    if (!layout.chartTop && layout.height == 118) {
+        text(tr(L"暂无可用的传感器读数", L"No sensor readings available"), 15, 72, 292, 14, c.muted, center);
+        return;
+    }
+    if (layout.chartTop)
+        section(tr(L"温度", L"Temperature"), 55, 49);
+    float y = 55;
+    auto temperature = [&](const wchar_t* label, double value) {
+        if (!SensorLayout::valid(value))
+            return;
+        y += SensorLayout::rowHeight;
+        text(label, 17, y, 58, 13, c.text);
+        box(77, y - 3, 151, 6, 3, c.track);
+        if (value > 0)
+            box(77, y - 3, 151 * float(std::min(value / 100, 1.)), 6, 3, c.blue);
+        text(degrees(value), 230, y, 75, 13, c.text, right, true);
+    };
+    temperature(L"CPU", t.cpu);
+    temperature(L"GPU", layout.gpu);
+    if (layout.chartTop)
+        chart(layout.chartTop);
+    y = layout.chartTop ? float(layout.chartTop + 84) : 26.f;
+    auto group = [&](const wchar_t* title, int digits, const wchar_t* unit,
+                     std::initializer_list<std::pair<const wchar_t*, double>> readings) {
+        bool started = false;
+        for (auto [name, value] : readings) {
+            if (!SensorLayout::valid(value))
+                continue;
+            if (!started) {
+                y += SensorLayout::groupSpacing;
+                section(title, y);
+                started = true;
+            }
+            y += SensorLayout::rowHeight;
+            row(name, num(value, digits, unit), y);
+        }
+    };
+    group(tr(L"风扇", L"Fans"), 0, L" RPM",
+          {{tr(L"风扇 0", L"Fan 0"), t.fan0}, {tr(L"风扇 1", L"Fan 1"), t.fan1}, {L"GPU", s.gpuFan}});
+    group(tr(L"功耗", L"Power"), 1, L" W", {{L"CPU", s.cpuWatts}, {L"GPU", s.watts}});
+
+    const auto& extra = layout.extra;
+    if (extra.rows) {
+        y += SensorLayout::groupSpacing;
+        auto label = tr(L"其他传感器", L"Other sensors");
+        if (extra.pages > 1) {
+            text(label, 17, y, 196, 12, c.muted);
+            button(More, 222, int(y) - 12, 85, 24, num(extra.page + 1) + L" / " + num(extra.pages));
+        } else
+            section(label, y, 50);
+        for (int i = 0; i < extra.rows; ++i) {
+            const auto& [name, value] = t.extra[extra.first + i];
+            y += SensorLayout::rowHeight;
+            text(name, 17, y, 185, 13, c.text);
+            text(value, 204, y, 101, 13, c.text, right, true);
+        }
+    }
+}
+
+void PanelView::deviceIcon(DeviceKind kind, float x, float y) {
+    box(x - 16, y - 16, 32, 32, 9, c.blue, .12f);
+    auto outline = [&](float w, float h, float radius) {
+        dc->DrawRoundedRectangle(RoundedRect(RectF(x - w, y - h, x + w, y + h), radius, radius), ink(c.blue), 1.6f);
+    };
+    switch (kind) {
+        case DeviceKind::Audio:
+            dc->DrawEllipse(Ellipse(Point2F(x, y), 8, 8), ink(c.blue), 1.8f);
+            box(x - 8, y, 16, 10, 0, c.bg);
+            box(x - 8, y, 16, 10, 0, c.blue, .12f);
+            for (float dx : {-9.f, 4.f})
+                box(x + dx, y - 1, 5, 9, 2, c.blue);
+            break;
+        case DeviceKind::Mouse:
+            outline(6, 9, 6);
+            box(x - 1, y - 6, 2, 5, 1, c.blue);
+            break;
+        case DeviceKind::Keyboard:
+            outline(10, 7, 2);
+            for (int i = -2; i <= 2; ++i)
+                for (float dy : {-4.f, -.5f})
+                    box(x + i * 3.5f - 1, y + dy, 2, 2, .5f, c.blue);
+            box(x - 5, y + 3, 10, 1.5f, .75f, c.blue);
+            break;
+        case DeviceKind::Other:
+            line(x, y - 10, x, y + 10, c.blue, 1.7f);
+            for (float side : {-1.f, 1.f}) {
+                line(x - 6, y - 5 * side, x + 6, y + 5 * side, c.blue, 1.7f);
+                line(x + 6, y + 5 * side, x, y + 10 * side, c.blue, 1.7f);
+            }
+            break;
     }
 }
 
 void PanelView::bluetooth() {
-    int n = int(s.devices.size());
+    const int n = int(s.devices.size());
     if (!n) {
-        text(tr(L"Windows 未报告蓝牙设备", L"No Bluetooth devices reported"), 15, 335, 292, 14, c.text, center, true);
-        text(tr(L"仅读取系统记录，不主动扫描或连接设备", L"System records only. No scanning or pairing."), 15, 363, 292,
-             12, c.muted, center);
+        text(tr(L"没有已连接的蓝牙设备", L"No connected devices"), 15, 72, 292, 15, c.muted, center);
         return;
     }
-    int first = (ui.more % ((n + 4) / 5)) * 5;
-    for (int i = first; i < std::min(n, first + 5); ++i) {
-        auto& d = s.devices[i];
-        float y = 309.f + (i - first) * 23;
-        text(d.name.empty() ? tr(L"蓝牙设备", L"Bluetooth device") : d.name, 16, y, 160, 13, c.text);
-        text(d.connected ? tr(L"已连接", L"Connected") : tr(L"已配对", L"Paired"), 178, y, 67, 12, c.muted, center);
-        text(d.connected ? percent(d.battery) : L"—", 245, y, 60, 13, c.text, right, true);
+    const PageSlice list(n, 5, ui.more);
+    text(tr(L"已连接  ", L"Connected  ") + num(n), 17, 58, 196, 13, c.muted, left, true);
+    if (list.pages > 1)
+        button(More, 222, 46, 85, 24, num(list.page + 1) + L" / " + num(list.pages));
+    for (int i = 0; i < list.rows; ++i) {
+        const auto& d = s.devices[list.first + i];
+        float y = 96.f + i * 44;
+        if (i)
+            line(59, y - 22, 305, y - 22, c.rule);
+        deviceIcon(d.kind, 33, y);
+        bool battery = d.battery >= 0 && d.battery <= 100;
+        text(d.name.empty() ? tr(L"蓝牙设备", L"Bluetooth device") : d.name, 59, y, battery ? 163.f : 246.f, 13, c.text,
+             left, true);
+        if (battery) {
+            dc->DrawRoundedRectangle(RoundedRect(RectF(230, y - 6, 254, y + 6), 3, 3), ink(c.muted), 1.3f);
+            box(255, y - 2.5f, 2, 5, 1, c.muted);
+            if (d.battery > 0)
+                box(232, y - 4, std::max(1.f, float(d.battery * .2)), 8, 1.5f, d.battery <= 20 ? c.orange : c.blue);
+            text(percent(d.battery), 259, y, 46, 13, c.text, right, true);
+        }
     }
-    if (n > 5)
-        button(More, 14, 432, 84, 25, num(first / 5 + 1) + L" / " + num((n + 4) / 5));
 }
 
 void PanelView::detailPage() {
+    if (m == Bluetooth)
+        return bluetooth();
+    if (m == Sensors)
+        return sensors();
+    if (m == Battery)
+        return batteryDetails();
     overview();
     if (m == CPU)
         text(s.cpuName, 14, 160, 294, 11, c.muted, center);
-    if (m == Battery)
-        text(s.pack.name, 14, 160, 294, 11, c.muted, center);
-    if (m == Sensors)
-        text((s.sensors.source.empty() ? s.sensors.status : s.sensors.source).get(prefs.english), 14, 160, 294, 11,
-             c.muted, center);
     chart(m == Net || m == Disk ? 146 : 199);
     switch (m) {
         case CPU:
@@ -400,21 +475,11 @@ void PanelView::detailPage() {
         case Disk:
             diskDetails();
             break;
-        case Battery:
-            batteryDetails();
-            break;
-        case Sensors:
-            sensors();
-            break;
-        case Bluetooth:
-            bluetooth();
-            break;
         default:
             break;
     }
     int h = ui.height(prefs);
     if (hasRanking(m) && prefs.rows)
-        processes(h - 47 - prefs.rows * 22);
-    button(Table, m == Battery ? 188 : 104, h - 32, 114, 25, tr(L"采样数据  ›", L"Samples  ›"));
+        processes(h - 20 - prefs.rows * 22);
 }
 } // namespace trayloom

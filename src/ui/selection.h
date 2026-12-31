@@ -8,6 +8,6 @@ struct Selection {
     void add(int value, wstring label) { items.emplace_back(value, std::move(label)); }
 };
 
-Selection processOptions(const Process& row, Module page, NetworkRank mode, const Prefs& prefs);
+Selection processOptions(const Process& row, Module page, NetworkRank mode);
 Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame& s);
 } // namespace trayloom

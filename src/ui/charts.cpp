@@ -17,13 +17,13 @@ bool PanelView::memoryChart() const {
 
 wstring PanelView::formatValue(double v) const {
     if (paired())
-        return rate(v, m == Net && prefs.bits);
+        return rate(v);
     if (memoryChart())
         return gib(v);
     if (latency())
         return num(v, 1, L" ms");
     if (m == Sensors)
-        return degrees(v, prefs.fahrenheit);
+        return degrees(v);
     return percent(v, 1);
 }
 
@@ -36,8 +36,6 @@ wstring PanelView::historyTitle() const {
         return tr(L"显存已用", L"VRAM used");
     if (m == Sensors)
         return tr(L"最高温度", L"Peak temp");
-    if (m == Bluetooth)
-        return tr(L"最低电量", L"Lowest battery");
     return m == Battery ? tr(L"电池电量", L"Battery level") : tr(L"使用率", L"Usage");
 }
 
@@ -95,7 +93,9 @@ void PanelView::chart(int top) {
         return channel ? r.other : r.value;
     };
     auto y = [&](unsigned j, int channel) {
-        return baseline + (channel ? 1 : -1) * span * float(value(j, channel) / scale);
+        // Network samples store download first, but upload belongs above the baseline.
+        const bool below = pair && (m == Net ? !channel : channel != 0);
+        return baseline + (below ? span : -span) * float(value(j, channel) / scale);
     };
     unsigned closest = 0;
     if (ui.cursor >= 0)
@@ -141,68 +141,16 @@ void PanelView::chart(int top) {
             }
         auto& pt = hist.at(closest);
         text(age(pt.ms) + tr(L"前", L" ago"), 15, foot, 78, 11, c.muted);
-        text(pair ? L"↓ " + formatValue(pt.r.value) + L"    ↑ " + formatValue(pt.r.other) : formatValue(pt.r.value), 94,
-             foot, 213, 12, c.text, right, true);
+        auto label = formatValue(pt.r.value);
+        if (pair)
+            label = (m == Disk ? L"R " : L"↓ ") + label + (m == Disk ? L"    W " : L"    ↑ ") + formatValue(pt.r.other);
+        text(label, 94, foot, 213, 12, c.text, right, true);
     } else {
         text(wstring(prefs.rangeLabel(ui.range)) + tr(L"前", L" ago"), 15, foot, 80, 11, c.muted);
         if (valid)
-            text(pair || latency() ? tr(L"峰值  ", L"Peak  ") + formatValue(peak)
-                                   : (m == Sensors && prefs.fahrenheit ? L"32 – " : L"0 – ") + formatValue(scale),
-                 86, foot, 150, 11, c.muted, center);
+            text(pair || latency() ? tr(L"峰值  ", L"Peak  ") + formatValue(peak) : L"0 – " + formatValue(scale), 86,
+                 foot, 150, 11, c.muted, center);
         text(ui.paused ? tr(L"暂停时", L"Paused") : tr(L"现在", L"Now"), 244, foot, 63, 11, c.muted, right);
     }
-}
-
-void PanelView::tablePage() {
-    const auto& hist = series();
-    int height = ui.height(prefs);
-    bool aggregate = ui.range >= 5;
-    int step = aggregate && paired() ? 42 : 23;
-    int rows = (height - 114) / step;
-    int pages = std::max(1, (int(hist.count()) + rows - 1) / rows);
-    ui.tablePage = std::clamp(ui.tablePage, 0, pages - 1);
-    text(tr(L"距采样末尾", L"Time ago"), 16, 57, 85, 11, c.muted);
-    if (aggregate) {
-        for (int i = 0; i < 3; ++i)
-            text(i == 0   ? tr(L"均值", L"Avg")
-                 : i == 1 ? tr(L"最低", L"Min")
-                          : tr(L"最高", L"Max"),
-                 88.f + i * 73, 57, 72, 11, c.muted, right);
-    } else {
-        text(paired() ? m == Net ? tr(L"下载", L"Download") : tr(L"读取", L"Read") : historyTitle(), 106, 57,
-             paired() ? 90.f : 200.f, 12, c.muted, right);
-        if (paired())
-            text(m == Net ? tr(L"上传", L"Upload") : tr(L"写入", L"Write"), 209, 57, 97, 12, c.muted, right);
-    }
-    line(15, 70, 307, 70, c.rule);
-    for (int i = 0; i < rows; ++i) {
-        unsigned j = ui.tablePage * rows + i;
-        if (j >= hist.count())
-            break;
-        auto& pt = hist.at(j);
-        float y = 85.f + i * step;
-        text(age(pt.ms), 16, y, 77, 12, c.muted);
-        if (aggregate) {
-            for (int k = 0; k <= (paired() ? 1 : 0); ++k) {
-                if (paired())
-                    text(k ? L"↑" : L"↓", 75, y + k * 17, 14, 12, c.muted);
-                float x = 88;
-                for (auto r : {pt.r, pt.low, pt.high}) {
-                    text(formatValue(k ? r.other : r.value), x, y + k * 17, 72, 11, c.text, right);
-                    x += 73;
-                }
-            }
-        } else {
-            text(formatValue(pt.r.value), 106, y, paired() ? 90.f : 200.f, 13, c.text, right);
-            if (paired())
-                text(formatValue(pt.r.other), 209, y, 97, 13, c.text, right);
-        }
-    }
-    int y = height - 36;
-    if (ui.tablePage > 0)
-        button(Previous, 14, y, 82, 26, tr(L"上一页", L"Previous"));
-    if (ui.tablePage + 1 < pages)
-        button(Next, 226, y, 82, 26, tr(L"下一页", L"Next"));
-    text(num(ui.tablePage + 1) + L" / " + num(pages), 111, y + 13.f, 100, 12, c.muted, center);
 }
 } // namespace trayloom

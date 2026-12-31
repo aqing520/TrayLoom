@@ -25,7 +25,6 @@ struct PanelView : Painter {
     const Series& series() const;
     wstring age(Tick ms) const;
     void chart(int top);
-    void tablePage();
 
     void processes(int start);
     void processorDetails();
@@ -35,6 +34,7 @@ struct PanelView : Painter {
     void diskDetails();
     void batteryDetails();
     void sensors();
+    void deviceIcon(DeviceKind kind, float x, float y);
     void bluetooth();
     void detailPage();
 

@@ -1,5 +1,4 @@
 #pragma once
-#include "core/alerts.h"
 #include "core/config.h"
 #include "core/worker.h"
 #include "core/detail_cache.h"
@@ -41,20 +40,18 @@ class Application {
     void beginUpdate();
     void pollUpdate();
     Worker worker;
-    Alerts alerts;
     bool paused = false, hotkeyError = false;
     DetailCache cache;
     unsigned visit = 0;
 
     bool dark() const { return p.theme ? p.theme == 2 : osDark; }
-    Layout layout() const { return Layout(p, s.metrics[Battery].value == 100); }
+    Layout layout() const { return Layout(p, s.metrics[Battery].value == 100, s.noBattery(), &s); }
     int px(int dip) const { return MulDiv(dip, dpi, 96); }
     void request() { worker.update({p, ui.page, hidden, paused, ui.alternate, ui.range, visit}); }
     const wchar_t* panelTitle() const { return p.tr(L"TrayLoom · 详情", L"TrayLoom · Details"); }
     HWND stripWindow() const { return docked ? docked : bar; }
 
     void bindKeys();
-    void notify();
     void addTray(bool update = false);
     void detach();
     bool attach(HWND shell);

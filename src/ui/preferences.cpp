@@ -89,11 +89,12 @@ void PanelView::about() {
 
 void PanelView::settings() {
     const wchar_t* tabs[] = {tr(L"模块", L"Modules"), tr(L"外观", L"Appearance"), tr(L"采集", L"Sampling"),
-                             tr(L"提醒", L"Alerts"), tr(L"关于", L"About")};
-    constexpr int widths[] = {60, 78, 66, 46, 46};
+                             tr(L"关于", L"About")};
+    constexpr int widths[] = {70, 88, 76, 62};
+    static_assert(std::size(tabs) == std::size(widths) && std::size(tabs) == AboutTab - Tab + 1);
     int tabX = 13;
-    for (int i = 0; i < 5; ++i) {
-        int w = prefs.english ? widths[i] : 59;
+    for (int i = 0; i < int(std::size(tabs)); ++i) {
+        int w = prefs.english ? widths[i] : 74;
         button(Tab + i, tabX, 41, w, 30, tabs[i], false, i == ui.tab);
         if (ui.tab == i)
             box(tabX + w / 2.f - 17, 69, 34, 2, 1, c.blue);
@@ -101,7 +102,8 @@ void PanelView::settings() {
     }
     line(14, 72, 308, 72, c.rule);
     wstring note;
-    if (!ui.tab) {
+    const auto active = Tab + ui.tab;
+    if (active == Tab) {
         text(tr(L"显示", L"Show"), 16, 92, 55, 11, c.muted);
         text(tr(L"组件", L"Widget"), 90, 92, 68, 11, c.muted, center);
         text(tr(L"刷新", L"Rate"), 158, 92, 43, 11, c.muted, center);
@@ -115,7 +117,7 @@ void PanelView::settings() {
             if (on)
                 text(L"\xe73e", 15, y + 17.f, 15, 10, 0xffffff, center, false, true);
             text(prefs.name(i), 35, y + 16.f, 55, prefs.english ? 11 : 13, on ? c.text : c.muted, left, on);
-            button(Style + i, 90, y, 68, 33, formatName(i, prefs.format[i], prefs.english), true);
+            button(Style + i, 90, y, 68, 33, formatName(i, displayStyle(i, prefs.format[i]), prefs.english), true);
             button(Period + i, 158, y, 43, 33,
                    prefs.intervals[i] ? num(prefs.period(i), 0, L"s") : tr(L"默认", L"Auto"));
             button(Padding + i, 201, y, 42, 33, L"+" + num(prefs.padding[i]));
@@ -126,19 +128,17 @@ void PanelView::settings() {
         }
         note = tr(L"点击数值展开选项，至少保留一个模块。", L"Click a value to choose. Keep one module on.");
         button(ToDashboard, 98, 457, 126, 30, tr(L"查看系统概览  ›", L"Overview  ›"));
-    } else if (ui.tab == 1) {
+    } else if (active == AppearanceTab) {
         choices(ThemeChoice, 93, tr(L"外观", L"Appearance"),
                 {tr(L"系统", L"System"), tr(L"浅色", L"Light"), tr(L"深色", L"Dark")}, prefs.theme);
         toggle(Float, 11, 138, 300, tr(L"悬浮在桌面左下角", L"Float at the bottom left"), prefs.floating);
-        toggle(Join, 11, 173, 300, tr(L"单击打开系统概览", L"Open overview on click"), prefs.combined);
-        toggle(Separator, 11, 208, 300, tr(L"模块分隔线", L"Module dividers"), prefs.separator);
-        option(Gap, 243, tr(L"模块间距", L"Module spacing"), num(prefs.gap, 0, L" DIP"));
-        toggle(HideFull, 11, 278, 300, tr(L"满电时隐藏电池", L"Hide battery when full"), prefs.hideFull);
-        option(Fahrenheit, 313, tr(L"温度单位", L"Temperature unit"),
-               prefs.fahrenheit ? tr(L"华氏 °F", L"Fahrenheit °F") : tr(L"摄氏 °C", L"Celsius °C"));
-        toggle(Hotkeys, 11, 348, 300, tr(L"全局快捷键  Ctrl + Alt + 0–8", L"Global shortcuts  Ctrl + Alt + 0–8"),
+        toggle(Join, 11, 178, 300, tr(L"单击打开系统概览", L"Open overview on click"), prefs.combined);
+        toggle(Separator, 11, 218, 300, tr(L"模块分隔线", L"Module dividers"), prefs.separator);
+        option(Gap, 258, tr(L"模块间距", L"Module spacing"), num(prefs.gap, 0, L" DIP"));
+        toggle(HideFull, 11, 298, 300, tr(L"满电时隐藏电池", L"Hide battery when full"), prefs.hideFull);
+        toggle(Hotkeys, 11, 338, 300, tr(L"全局快捷键  Ctrl + Alt + 0–8", L"Global shortcuts  Ctrl + Alt + 0–8"),
                prefs.hotkeys);
-        toggle(Startup, 11, 383, 300, tr(L"以管理员权限自启动", L"Start as administrator at sign-in"),
+        toggle(Startup, 11, 378, 300, tr(L"以管理员权限自启动", L"Start as administrator at sign-in"),
                ui.logon.status == startup::Status::On);
         note = ui.hotkeyError ? tr(L"部分快捷键已被其他程序占用", L"Some shortcuts are already in use")
                               : tr(L"0 打开概览，1–8 对应 CPU 至蓝牙", L"0: Overview · 1–8: CPU through Bluetooth");
@@ -163,23 +163,24 @@ void PanelView::settings() {
         box(prefs.english ? 202.f : 100.f, 450, 102, 28, 5, c.bg);
         button(LanguageZh, 100, 450, 102, 28, L"ZH", false, !prefs.english);
         button(LanguageEn, 202, 450, 102, 28, L"EN", false, prefs.english);
-    } else if (ui.tab == 2) {
+    } else if (active == SamplingTab) {
         choices(Interval, 88, tr(L"默认间隔", L"Refresh"),
                 {tr(L"1 秒", L"1 s"), tr(L"2 秒", L"2 s"), tr(L"5 秒", L"5 s")},
                 prefs.seconds == 1   ? 0
                 : prefs.seconds == 2 ? 1
                                      : 2);
-        toggle(CpuSensor, 11, 126, 146, tr(L"CPU 温度", L"CPU temp"), prefs.cpuTemp);
-        toggle(GpuSensor, 165, 126, 146, tr(L"GPU 温度", L"GPU temp"), prefs.gpuTemp);
-        toggle(Cores, 11, 159, 300, tr(L"逻辑处理器柱图", L"Logical processor bars"), prefs.cores);
-        option(Rows, 192, tr(L"进程排行", L"Top processes"),
+        toggle(CpuSensor, 11, 127, 300, tr(L"CPU 温度", L"CPU temperature"), prefs.cpuTemp);
+        toggle(GpuSensor, 11, 163, 300, tr(L"GPU 温度", L"GPU temperature"), prefs.gpuTemp);
+        toggle(Cores, 11, 199, 300, tr(L"逻辑处理器柱图", L"Logical processor bars"), prefs.cores);
+        line(17, 236, 305, 236, c.rule);
+        option(Rows, 241, tr(L"进程排行", L"Top processes"),
                prefs.rows ? num(prefs.rows, 0, tr(L" 行", L" rows")) : tr(L"关闭", L"Off"));
-        option(RankInterval, 225, tr(L"排行刷新", L"Process refresh"), num(prefs.rankSeconds, 0, tr(L" 秒", L" s")));
-        toggle(Merge, 11, 258, 300, tr(L"合并同名进程", L"Group processes by name"), prefs.merge);
-        option(Units, 291, tr(L"网络速率单位", L"Network speed unit"), prefs.bits ? L"bit/s" : L"B/s");
-        toggle(Reverse, 11, 324, 300, tr(L"下载速度在上", L"Show download first"), prefs.reverse);
-        toggle(Probe, 11, 357, 300, tr(L"网络详情：检测本地网关延迟", L"Network: ping the local gateway"), prefs.probe);
-        option(PublicIp, 390, tr(L"公网 IP 查询", L"Public IP lookup"),
+        option(RankInterval, 277, tr(L"排行刷新间隔", L"Process refresh"),
+               num(prefs.rankSeconds, 0, tr(L" 秒", L" s")));
+        toggle(Merge, 11, 313, 300, tr(L"合并同名进程", L"Group processes by name"), prefs.merge);
+        line(17, 350, 305, 350, c.rule);
+        toggle(Probe, 11, 355, 300, tr(L"检测本地网关延迟", L"Ping the local gateway"), prefs.probe);
+        option(PublicIp, 391, tr(L"公网 IP 查询", L"Public IP lookup"),
                prefs.publicIp == IpRegion ? tr(L"IP 和地区", L"IP and region")
                : prefs.publicIp == IpOnly ? tr(L"仅 IP", L"IP only")
                                           : tr(L"关闭", L"Off"));
@@ -188,32 +189,12 @@ void PanelView::settings() {
                : prefs.publicIp == IpOnly
                    ? tr(L"仅打开网络详情时向 ipify 查询", L"ipify lookup in network details only.")
                    : tr(L"仅打开网络详情时才会发送所选检测请求", L"Requests run only in the network panel.");
-        toggle(SaveMinutes, 11, 456, 189, tr(L"保存 24 小时分钟历史", L"Save 24 h of history"), prefs.archive);
-        button(Pause, 207, 458, 100, 28, ui.paused ? tr(L"继续采样", L"Resume") : tr(L"暂停采样", L"Pause"), true);
+        toggle(SaveMinutes, 11, 456, 300, tr(L"保存 24 小时历史", L"Save 24 h of history"), prefs.archive);
         if (!s.archiveOK)
             note = tr(L"历史文件无法读写，请检查目录权限", L"Cannot access history. Check folder permissions.");
         else if (ui.hover == SaveMinutes || ui.focus == SaveMinutes)
             note = tr(L"仅存分钟统计，关闭时清空本地历史文件", L"Minute stats only. Turning off clears history.");
-    } else if (ui.tab == 3) {
-        const wchar_t* titles[] = {
-            tr(L"CPU 占用 ≥", L"CPU usage ≥"),        tr(L"GPU 占用 ≥", L"GPU usage ≥"),
-            tr(L"内存占用 ≥", L"Memory usage ≥"),     tr(L"网络连接变化", L"Connection changes"),
-            tr(L"所选卷已用 ≥", L"Volume used ≥"),    tr(L"电池电量 ≤", L"Battery ≤"),
-            tr(L"最高温度 ≥", L"Peak temperature ≥"), tr(L"蓝牙设备电量 ≤", L"Bluetooth battery ≤")};
-        for (int i = 0; i < Count; ++i) {
-            int v = prefs.alerts[i];
-            option(Alert + i, 86 + i * 36, titles[i],
-                   !v             ? tr(L"关闭", L"Off")
-                   : i == Net     ? tr(L"开启", L"On")
-                   : i == Sensors ? degrees(v, prefs.fahrenheit)
-                                  : percent(v));
-        }
-        option(HighBattery, 374, tr(L"电池电量 ≥", L"Battery ≥"),
-               prefs.highBattery ? percent(prefs.highBattery) : tr(L"关闭", L"Off"));
-        note = tr(L"仅提醒已启用的模块，条件需持续 10 秒", L"Enabled modules only · 10 s threshold");
-        text(tr(L"恢复后可再次提醒，同类间隔至少 5 分钟", L"Resets after recovery · 5 min cooldown"), 11, 469, 300, 12,
-             c.muted, center);
-    } else {
+    } else if (active == AboutTab) {
         about();
         note = L"github.com/aqing520/TrayLoom";
     }
@@ -221,7 +202,7 @@ void PanelView::settings() {
         note = tr(L"无法写入配置，更改仅本次有效", L"Could not save. Changes apply this session only.");
     if (!ui.error.empty())
         note = ui.error;
-    text(note, 10, ui.tab == 1 ? 430.f : 441.f, 302, 12, c.muted, center);
+    text(note, 10, active == AppearanceTab ? 430.f : 441.f, 302, 12, c.muted, center);
 }
 
 void PanelView::dashboard(const std::array<History, Count>& history) {
@@ -236,7 +217,10 @@ void PanelView::dashboard(const std::array<History, Count>& history) {
             if (pair)
                 for (unsigned j = 0; j < h.count; ++j)
                     scale = std::max({scale, h.at(j).r.value, h.at(j).r.other});
-            for (int k = 0; k <= (pair ? 1 : 0); ++k) {
+            if (i == Bluetooth)
+                text(tr(L"已连接", L"Connected"), 76, y + 24.f, 102, 12, c.muted, center);
+            for (int k = 0; i != Bluetooth && k <= (pair ? 1 : 0); ++k) {
+                const bool below = i == Net ? k == 0 : k != 0;
                 float prevX = 0, prevY = 0;
                 for (unsigned j = 0; j < h.count; ++j) {
                     auto pt = h.at(j);
@@ -248,8 +232,8 @@ void PanelView::dashboard(const std::array<History, Count>& history) {
                         prevX = 0;
                         continue;
                     }
-                    float yy =
-                        y + (pair ? 24.f : 37.f) + (k ? 1 : -1) * (pair ? 14.f : 27.f) * float(std::min(v / scale, 1.));
+                    float yy = y + (pair ? 24.f : 37.f) +
+                               (below ? 1 : -1) * (pair ? 14.f : 27.f) * float(std::min(v / scale, 1.));
                     if (prevX && h.at(j - 1).ms - pt.ms <= prefs.period(i) * 1800ULL)
                         line(x, yy, prevX, prevY, k ? c.orange : c.blue, 1.8f);
                     else
@@ -259,16 +243,17 @@ void PanelView::dashboard(const std::array<History, Count>& history) {
                 }
             }
             if (pair) {
-                bool bits = i == Net && prefs.bits;
-                text(L"↓  " + rate(s.metrics[i].value, bits), 183, y + 15.f, 104, 12, c.text, right, true);
-                text(L"↑  " + rate(s.metrics[i].other, bits), 183, y + 33.f, 104, 12, c.text, right, true);
+                text((i == Disk ? L"R  " : L"↓  ") + rate(s.metrics[i].value), 183, y + (i == Net ? 33.f : 15.f), 104,
+                     12, c.text, right, true);
+                text((i == Disk ? L"W  " : L"↑  ") + rate(s.metrics[i].other), 183, y + (i == Net ? 15.f : 33.f), 104,
+                     12, c.text, right, true);
             } else
-                text(single(s, i, prefs), 185, y + 24.f, 102, 17, c.text, right, true);
+                text(i == Bluetooth ? num(s.connected) : single(s, i, prefs), 185, y + 24.f, 102, 17, c.text, right,
+                     true);
             text(L"›", 291, y + 23.f, 18, 18, c.muted, center);
             line(17, y + 50.f, 305, y + 50.f, c.rule);
             y += 51;
         }
-    text(tr(L"过去 1 分钟", L"Last minute"), 18, y + 30.f, 137, 12, c.muted);
-    button(Pause, 211, y + 16, 94, 28, ui.paused ? tr(L"继续采样", L"Resume") : tr(L"暂停采样", L"Pause"), true);
+    text(tr(L"过去 1 分钟", L"Last minute"), 11, y + 16.f, 300, 12, c.muted, center);
 }
 } // namespace trayloom

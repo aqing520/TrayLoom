@@ -2,24 +2,23 @@
 #include <trayloom/format.h>
 
 namespace trayloom {
-static wstring processUsage(Module page, NetworkRank mode, const Prefs& prefs, const ProcessInstance& member) {
+static wstring processUsage(Module page, NetworkRank mode, const ProcessInstance& member) {
     if (page == RAM)
         return num(member.value / 1048576, 1, L" MiB");
     if (page == Disk)
         return rate(member.value);
     if (page == Net)
-        return mode == NetworkRank::Rates
-                   ? L"↓ " + rate(member.value, prefs.bits) + L"  ↑ " + rate(member.upload, prefs.bits)
-                   : num(member.value, 0, L" TCP");
+        return mode == NetworkRank::Rates ? L"↓ " + rate(member.value) + L"  ↑ " + rate(member.upload)
+                                          : num(member.value, 0, L" TCP");
     return percent(member.value, 1);
 }
 
-Selection processOptions(const Process& row, Module page, NetworkRank mode, const Prefs& prefs) {
+Selection processOptions(const Process& row, Module page, NetworkRank mode) {
     Selection options;
     options.current = -1;
     for (int i = 0; i < int(row.members.size()); ++i) {
         const auto& member = row.members[i];
-        options.add(i, L"PID " + std::to_wstring(member.id.pid) + L"   ·   " + processUsage(page, mode, prefs, member));
+        options.add(i, L"PID " + std::to_wstring(member.id.pid) + L"   ·   " + processUsage(page, mode, member));
     }
     std::stable_sort(options.items.begin(), options.items.end(), [&](const auto& a, const auto& b) {
         const auto& x = row.members[a.first];
@@ -64,8 +63,6 @@ Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame
             for (auto entry : {&n.address, &n.gateway, &n.dns}) {
                 if (entry->v4.size() > longest->size())
                     longest = &entry->v4;
-                if (ui.showIPv6 && entry->v6.size() > longest->size())
-                    longest = &entry->v6;
             }
             for (int i = 0; i < int(longest->size()); ++i)
                 menu.add(i, num(i + 1) + L" · " + (*longest)[i]);
@@ -81,9 +78,9 @@ Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame
         menu.current = ui.more % std::max(1, int(menu.items.size()));
     } else if (id >= Style && id < Style + int(Count)) {
         int i = id - Style;
-        menu.current = p.format[i];
+        menu.current = displayStyle(i, p.format[i]);
         for (int v = 0; v < FormatCount; ++v)
-            if (validStyle(i, v))
+            if (validStyle(i, v) && displayStyle(i, v) == v)
                 menu.add(v, formatName(i, v, p.english));
     } else if (id >= Period && id < Period + int(Count)) {
         int i = id - Period;
@@ -95,17 +92,6 @@ Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame
         menu.current = p.padding[id - Padding];
         for (int v : {0, 4, 8, 12, 16})
             menu.add(v, L"+" + num(v, 0, L" DIP"));
-    } else if (id == HighBattery || (id >= Alert && id < Alert + int(Count))) {
-        int i = id == HighBattery ? Count : id - Alert;
-        menu.current = i == Count ? p.highBattery : p.alerts[i];
-        menu.add(0, off);
-        if (i == Net)
-            menu.add(1, p.tr(L"开启", L"On"));
-        else {
-            bool low = i == Battery || i == Bluetooth;
-            for (int v = low ? 10 : i == Count ? 75 : 70; v <= (low ? 30 : 100); v += 5)
-                menu.add(v, i == Sensors ? degrees(v, p.fahrenheit) : percent(v));
-        }
     } else if (id == Gap) {
         menu.current = p.gap;
         for (int v : {0, 2, 4, 6, 8, 12})
@@ -119,14 +105,6 @@ Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame
         menu.current = p.rankSeconds;
         for (int v : {1, 2, 5, 10, 15})
             menu.add(v, num(v, 0, seconds));
-    } else if (id == Units) {
-        menu.current = p.bits;
-        menu.add(0, L"B/s");
-        menu.add(1, L"bit/s");
-    } else if (id == Fahrenheit) {
-        menu.current = p.fahrenheit;
-        menu.add(0, p.tr(L"摄氏 °C", L"Celsius °C"));
-        menu.add(1, p.tr(L"华氏 °F", L"Fahrenheit °F"));
     } else if (id == PublicIp) {
         menu.current = p.publicIp;
         menu.add(IpOff, off);

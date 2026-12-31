@@ -93,7 +93,7 @@ struct Sampler {
         s.power = {};
         s.power.BatteryFlag = s.power.ACLineStatus = 255;
         s.power.BatteryLifeTime = DWORD(-1);
-        if (!GetSystemPowerStatus(&s.power) || s.power.BatteryFlag == 128 || s.power.BatteryLifePercent > 100) {
+        if (!GetSystemPowerStatus(&s.power) || s.noBattery() || s.power.BatteryLifePercent > 100) {
             s.pack = {};
             nextPack = 0;
             return;
@@ -125,10 +125,12 @@ struct Sampler {
         s.gpuTemp = s.vram = s.vramTotal = s.watts = s.mhz = s.gpuFan = missing;
         s.gpuName.clear();
         bool detail = r.page == GPU || r.page == Sensors;
+        bool sensorDetail =
+            r.prefs.enabled(Sensors) && (r.prefs.format[Sensors] == Extra || r.prefs.format[Sensors] == Power);
         bool native = engines.read(s, temp, r.prefs.graphics, detail);
-        if (engines.useNvml() && (!native || detail || (temp && s.gpuTemp < 0))) {
+        if (engines.useNvml() && (!native || detail || sensorDetail || (temp && s.gpuTemp < 0))) {
             auto engine = s.metrics[GPU];
-            gpu.read(s, temp && s.gpuTemp < 0, detail, engines);
+            gpu.read(s, temp && s.gpuTemp < 0, detail || sensorDetail, engines);
             if (native)
                 s.metrics[GPU] = engine;
         } else if (r.page != GPU || !r.prefs.rows)
@@ -200,14 +202,8 @@ struct Sampler {
 
     void bluetooth() {
         s.devices = bluetoothDevices();
-        s.connected = 0;
-        auto& level = s.metrics[Bluetooth].value;
-        for (const auto& d : s.devices)
-            if (d.connected) {
-                ++s.connected;
-                if (d.battery >= 0 && d.battery <= 100 && (level < 0 || level > d.battery))
-                    level = d.battery;
-            }
+        s.connected = int(s.devices.size());
+        s.metrics[Bluetooth].value = s.devices.empty() ? missing : s.devices.front().battery;
     }
 
     // A completed lookup can refresh the panel without adding a rate sample.
@@ -215,7 +211,7 @@ struct Sampler {
         const auto& p = r.prefs;
         if (sampleRate) {
             bool detail = r.page == Net;
-            s.net = network.read(p.adapter, detail, p.alerts[Net] != 0, p.probe, p.publicIp, now);
+            s.net = network.read(p.adapter, detail, p.probe, p.publicIp, now);
             s.metrics[Net] = {s.net.down, s.net.up};
         } else if (!r.paused && network.pending()) {
             network.collect(s.net, now);
@@ -238,7 +234,7 @@ struct Sampler {
         s.view = r.page;
         s.range = r.range;
         s.alternate = r.alternate;
-        if (r.page < Count) {
+        if (r.page < Count && r.page != Bluetooth) {
             auto& data = r.alternate && r.page == GPU ? vram : r.alternate && r.page == Net ? ping : history[r.page];
             data.select(s.series, s.asOf, r.range);
         } else
@@ -255,6 +251,8 @@ struct Sampler {
         applyChanges(r, changedGPU, changedNet);
         Tick next = now + 60000;
         bool sensors = p.enabled(Sensors) || r.page == Sensors;
+        if (p.enabled(Sensors) != prior.prefs.enabled(Sensors) || p.format[Sensors] != prior.prefs.format[Sensors])
+            due[Sensors] = due[GPU] = 0;
         bool active[Count]{}, take[Count]{};
         for (int i = 0; i < Count; ++i) {
             active[i] = p.enabled(i) || r.page == i || (i == GPU && sensors);
@@ -304,16 +302,15 @@ struct Sampler {
             s.metrics[Disk] = {s.disk.read, s.disk.write};
         }
         if (take[Battery])
-            battery(r.page == Battery || r.page == Sensors, now);
+            battery(r.page == Battery, now);
         if (take[Sensors] || (take[CPU] && r.page == CPU && p.cpuTemp && !sensors)) {
-            s.sensors = readThermal(sensors, now);
+            const auto mode = !sensors                     ? SensorMode::CpuOnly
+                              : r.page == Sensors          ? SensorMode::Detail
+                              : p.format[Sensors] == Extra ? SensorMode::Fans
+                                                           : SensorMode::Temperatures;
+            s.sensors = readThermal(mode, now);
             if (take[Sensors]) {
-                if (r.page == Sensors && !take[Battery] && now >= nextPack) {
-                    s.pack = readPack();
-                    nextPack = now + 3000;
-                }
-                if (r.page == Sensors)
-                    s.cpuWatts = packagePower();
+                s.cpuWatts = r.page == Sensors || p.format[Sensors] == Power ? packagePower() : missing;
                 s.metrics[Sensors].value = std::max({s.sensors.cpu, s.sensors.gpu, s.gpuTemp});
             }
         }
@@ -334,17 +331,7 @@ struct Sampler {
             s.compressed = missing;
         }
         bool readRank = rank && now >= nextRank;
-        if (take[Net]) {
-            bool detail = r.page == Net;
-            s.net = network.read(p.adapter, detail, p.alerts[Net] != 0, p.probe, p.publicIp, now);
-            s.metrics[Net] = {s.net.down, s.net.up};
-        } else if (!r.paused && network.pending()) {
-            network.collect(s.net, now);
-        }
-        if (!r.paused && r.page == Net && s.net.probeTime > lastPing) {
-            lastPing = s.net.probeTime;
-            ping.add(lastPing, {s.net.latency});
-        }
+        refreshNetwork(r, now, take[Net]);
         if (readRank) {
             if (r.page == GPU)
                 ranking.sample(s, p, r.page, now, gpu.ranking(engines));
@@ -357,7 +344,7 @@ struct Sampler {
         if (rank)
             next = std::min(next, nextRank);
         for (int i = 0; i < Count; ++i)
-            if (take[i]) {
+            if (take[i] && i != Bluetooth) {
                 s.history[i].add(now, s.metrics[i]);
                 history[i].add(now, s.metrics[i]);
             }

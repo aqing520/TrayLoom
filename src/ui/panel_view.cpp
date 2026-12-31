@@ -37,17 +37,13 @@ void PanelView::button(int id, int x, int y, int w, int h, const wstring& label,
 
 void PanelView::header() {
     bool settings = m == Settings;
-    control(settings || ui.table ? Back : Pin, 9, 6, 30, 28, !settings && !ui.table && ui.pinned);
-    text(settings || ui.table ? L"\xe72b"
-         : ui.pinned          ? L"\xe77a"
-                              : L"\xe718",
-         9, 20, 30, 15, c.muted, center, false, true);
-    if (m < Count && !ui.table) {
+    control(settings ? Back : Pin, 9, 6, 30, 28, !settings && ui.pinned);
+    text(settings ? L"\xe72b" : ui.pinned ? L"\xe77a" : L"\xe718", 9, 20, 30, 15, c.muted, center, false, true);
+    if (m < Count) {
         control(ToDashboard, 43, 6, 30, 28);
         text(L"\xe80f", 43, 20, 30, 14, c.muted, center, false, true);
     }
-    text(wstring(prefs.name(m)) + (ui.table    ? tr(L"  ·  采样数据", L"  ·  Samples")
-                                   : ui.paused ? tr(L"  ·  暂停", L"  ·  Paused")
+    text(wstring(prefs.name(m)) + (ui.paused   ? tr(L"  ·  暂停", L"  ·  Paused")
                                    : ui.cached ? tr(L"  ·  更新中", L"  ·  Updating")
                                                : L""),
          74, 20, 174, 15, c.text, center, true);
@@ -91,9 +87,11 @@ void PanelView::overview() {
         for (int i : {0, 1}) {
             float x = 15.f + i * 151;
             box(x + 2, 62, 28, 32, 7, i ? c.orange : c.blue, .13f);
-            text(i ? L"\xe74a" : L"\xe74b", x + 2, 78, 28, 15, c.text, center, false, true);
-            text(rate(i ? s.metrics[m].other : s.metrics[m].value, m == Net && prefs.bits), x + 39, 69, 104, 18, c.text,
-                 left, true);
+            if (m == Disk)
+                text(i ? L"W" : L"R", x + 2, 78, 28, 15, c.text, center, true);
+            else
+                text(i ? L"\xe74a" : L"\xe74b", x + 2, 78, 28, 15, c.text, center, false, true);
+            text(rate(i ? s.metrics[m].other : s.metrics[m].value), x + 39, 69, 104, 18, c.text, left, true);
             text(m == Net ? (i ? tr(L"上传", L"Upload") : tr(L"下载", L"Download"))
                           : (i ? tr(L"写入", L"Write") : tr(L"读取", L"Read")),
                  x + 39, 89, 100, 12, c.muted);
@@ -101,26 +99,9 @@ void PanelView::overview() {
         }
         return;
     }
-    if (m == Sensors || m == Bluetooth) {
-        bool thermal = m == Sensors;
-        text(thermal ? degrees(s.metrics[m].value, prefs.fahrenheit) : percent(s.metrics[m].value), 14, 79, 149, 30,
-             c.text, center, true);
-        text(thermal ? tr(L"最高温度", L"Peak temp") : tr(L"已连接设备最低电量", L"Lowest battery"), 14, 110, 149, 12,
-             c.muted, center);
-        text(thermal ? L"CPU" : tr(L"已连接", L"Connected"), 179, 65, 115, 12, c.muted);
-        text(thermal ? degrees(s.sensors.cpu, prefs.fahrenheit) : num(s.connected, 0, tr(L" 台", L"")), 179, 86, 125,
-             16, c.text, left, true);
-        text(thermal ? L"GPU" : tr(L"系统设备记录", L"Known devices"), 179, 111, 130, 12, c.muted);
-        text(thermal ? degrees(s.gpuTemp >= 0 ? s.gpuTemp : s.sensors.gpu, prefs.fahrenheit)
-                     : num(double(s.devices.size()), 0, tr(L" 台", L"")),
-             179, 132, 125, 16, c.text, left, true);
-        return;
-    }
     ring(s.metrics[m].value);
     auto temp = [&](bool on, double t) {
-        return !on     ? wstring(tr(L"已关闭", L"Off"))
-               : t < 0 ? wstring(tr(L"不可用", L"Unavailable"))
-                       : degrees(t, prefs.fahrenheit);
+        return !on ? wstring(tr(L"已关闭", L"Off")) : t < 0 ? wstring(tr(L"不可用", L"Unavailable")) : degrees(t);
     };
     if (m == CPU) {
         auto label = (s.cpuTemp >= 0 ? s.sensors.source : s.sensors.status);
@@ -139,21 +120,29 @@ void PanelView::overview() {
         stat(1, L"\xe9d9", tr(L"可用", L"Available"), s.ramTotal > 0 ? gib(s.ramTotal - s.ram) : L"—");
         stat(2, L"\xe964", tr(L"物理内存", L"Physical memory"), gib(s.ramTotal));
     } else {
-        bool present = s.metrics[Battery].value >= 0;
-        stat(0, L"\xe945", tr(L"电源", L"Power source"),
-             !present                      ? tr(L"电量不可用", L"Unavailable")
-             : s.power.ACLineStatus == 255 ? tr(L"未知", L"Unknown")
-             : s.power.ACLineStatus == 1   ? tr(L"交流电", L"AC power")
-                                           : tr(L"电池", L"Battery"));
-        stat(1, L"\xe83f", tr(L"充电状态", L"Charge status"),
-             !present || s.power.BatteryFlag == 255 ? L"—"
-             : (s.power.BatteryFlag & 8)            ? tr(L"正在充电", L"Charging")
-             : s.power.ACLineStatus == 0            ? tr(L"放电中", L"Discharging")
-                                                    : tr(L"未充电", L"Not charging"));
-        stat(2, L"\xe823", tr(L"剩余时间", L"Time left"),
-             !present || s.power.BatteryLifeTime == DWORD(-1)
-                 ? L"—"
-                 : num(s.power.BatteryLifeTime / 60., 0, tr(L" 分钟", L" min")));
+        const auto& pack = s.pack;
+        bool charging = pack.charging || (s.power.BatteryFlag != 255 && (s.power.BatteryFlag & 8));
+        double minutes = charging ? pack.minutes()
+                         : s.power.BatteryLifeTime == DWORD(-1) || s.metrics[Battery].value < 0
+                             ? missing
+                             : s.power.BatteryLifeTime / 60.;
+        if (minutes < 0 && !charging && pack.discharging && pack.watts > 0 && pack.charge >= 0)
+            minutes = pack.charge * .06 / pack.watts;
+        stat(0, L"\xe823", charging ? tr(L"预计充满", L"Time to full (est.)") : tr(L"预计续航", L"Time left (est.)"),
+             minutes >= 60 ? num(std::floor(minutes / 60), 0, tr(L" 时 ", L" h ")) +
+                                 num(std::fmod(std::floor(minutes), 60.), 0, tr(L" 分", L" min"))
+                           : num(minutes, 0, tr(L" 分钟", L" min")));
+        stat(1, L"\xe945",
+             charging           ? tr(L"充电功率", L"Charge power")
+             : pack.discharging ? tr(L"放电功率", L"Discharge power")
+                                : tr(L"电池功率", L"Battery power"),
+             num(pack.watts, 1, L" W"));
+        stat(2, L"\xe83f", tr(L"供电状态", L"Power status"),
+             s.metrics[Battery].value < 0 ? L"—"
+             : charging                   ? tr(L"充电中", L"Charging")
+             : s.power.ACLineStatus == 1  ? tr(L"接通电源", L"Plugged in")
+             : s.power.ACLineStatus == 0  ? tr(L"使用电池", L"On battery")
+                                          : L"—");
     }
 }
 } // namespace trayloom

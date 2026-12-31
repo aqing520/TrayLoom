@@ -11,6 +11,7 @@
 #include <map>
 #include <stop_token>
 #include "network.h"
+#include <trayloom/format.h>
 
 namespace trayloom {
 namespace {
@@ -84,9 +85,8 @@ wstring hex(const BYTE* data, size_t length) {
 wstring linkRate(ULONG64 bps) {
     if (!bps || bps == ULONG64(-1))
         return {};
-    wchar_t buf[40];
-    swprintf_s(buf, L"%.4g Mbps", bps / 1000000.);
-    return buf;
+    // Interface link capacity is reported in bits, unlike the traffic counters.
+    return rate(bps / 8.);
 }
 
 wstring ssidText(const DOT11_SSID& ssid) {
@@ -248,7 +248,8 @@ Local localInfo(const Ids& ids, bool test, std::stop_token stop) {
                 if (family == AF_INET || !IN6_IS_ADDR_LINKLOCAL(&reinterpret_cast<SOCKADDR_IN6*>(a)->sin6_addr))
                     break;
             }
-            addAddress(result.address, local);
+            if (family == AF_INET)
+                addAddress(result.address, local);
             for (auto g = p->FirstGatewayAddress; g; g = g->Next) {
                 auto a = g->Address.lpSockaddr;
                 if (!a || a->sa_family != family || !addAddress(result.gateway, a))
@@ -260,7 +261,8 @@ Local localInfo(const Ids& ids, bool test, std::stop_token stop) {
             }
         }
         for (auto d = p->FirstDnsServerAddress; d; d = d->Next)
-            addAddress(result.dns, d->Address.lpSockaddr);
+            if (d->Address.lpSockaddr && d->Address.lpSockaddr->sa_family == AF_INET)
+                addAddress(result.dns, d->Address.lpSockaddr);
         if (p->IfType == IF_TYPE_IEEE80211 && result.wifi.quality < 0)
             result.wifi = wireless(p->Luid);
     }
@@ -574,12 +576,12 @@ void NetworkProbe::collect(NetworkData& out, Ms now) {
     state->collect(out, now);
 }
 
-NetworkData NetworkProbe::read(unsigned index, bool detail, bool alerts, bool testGateway, int ipMode, Ms now) {
+NetworkData NetworkProbe::read(unsigned index, bool detail, bool testGateway, int ipMode, Ms now) {
     auto& s = *state;
     NetworkData out;
-    auto ids = s.counters(out, index, detail || alerts, now);
+    auto ids = s.counters(out, index, detail, now);
     bool changed = ids != s.active || index != s.selected;
-    bool show = (detail || alerts) && !ids.empty();
+    bool show = detail && !ids.empty();
     if (changed)
         s.clearLocal();
     if (changed || ipMode != s.ipMode) {

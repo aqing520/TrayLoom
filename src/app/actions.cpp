@@ -23,7 +23,7 @@ void Application::action(int id) {
         open(Settings);
         return;
     }
-    if (id == Back && !ui.table) {
+    if (id == Back) {
         if (anchor == Closed)
             close();
         else
@@ -50,17 +50,6 @@ void Application::action(int id) {
     }
     if (id == Pin)
         ui.pinned = !ui.pinned;
-    if (id == Table || id == Back) {
-        ui.table = !ui.table;
-        ui.tablePage = 0;
-        ui.focus = None;
-        ui.hover = None;
-        ui.cursor = -1;
-    }
-    if (id == Previous)
-        --ui.tablePage;
-    if (id == Next)
-        ++ui.tablePage;
     if (id == ToDashboard) {
         open(Dashboard);
         return;
@@ -74,21 +63,13 @@ void Application::action(int id) {
         ui.cursor = -1;
         request();
     }
-    if (id == More && value >= 0)
+    if (id == More && value >= 0) {
         ui.more = value;
-    if (id == Advanced && ui.page == Net && !ui.table) {
-        ui.showIPv6 = !ui.showIPv6;
-        ui.more = 0;
         positionPanel();
     }
     if (id == Alternate) {
         ui.alternate = !ui.alternate;
         ui.cursor = -1;
-        request();
-    }
-    if (id == Pause) {
-        paused = !paused;
-        ui.paused = paused;
         request();
     }
     if (id == EnergySettings && ui.page == Battery) {
@@ -100,20 +81,20 @@ void Application::action(int id) {
         auto path = s.disk.drive.substr(0, 1) + L":\\";
         ShellExecuteW(fly, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
-    if (id >= Tab && id < Tab + 5) {
+    if (id >= Tab && id <= AboutTab) {
         ui.tab = id - Tab;
         ui.focus = None;
         ui.hover = None;
         ui.error.clear();
     }
-    if (id == Tab + 4 || id == CheckUpdate || id == InstallUpdate) {
+    if (id == AboutTab || id == CheckUpdate || id == InstallUpdate) {
         if ((id == CheckUpdate && release.status != update::Status::Available) ||
             (id == InstallUpdate && release.status == update::Status::Available))
             beginUpdate();
         ui.updateStatus = release.status;
         ui.latest = release.tag;
     }
-    if (id == Tab + 1)
+    if (id == AppearanceTab)
         ui.logon = startup::inspect();
     if (id == Startup)
         changeStartup();
@@ -140,8 +121,14 @@ void Application::command(UINT cmd) {
         open(Settings);
     if (cmd == ShowAll)
         open(Dashboard);
-    if (cmd == Suspend)
-        action(Pause);
+    if (cmd == Suspend) {
+        paused = !paused;
+        ui.paused = paused;
+        ui.selectedProcess = {};
+        request();
+        if (fly)
+            InvalidateRect(fly, nullptr, FALSE);
+    }
     if (cmd >= ShowModule && cmd < ShowModule + Count)
         open(Module(cmd - ShowModule));
     if (cmd == Hide) {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TrayLoom VERSION 0.3.3 LANGUAGES CXX)
+project(TrayLoom VERSION 0.4.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "TrayLoom requires a 64-bit Windows MSVC toolchain.")
@@ -26,8 +26,6 @@ add_library(trayloom_runtime STATIC
     src/app/preference_actions.h
     src/app/window.cpp
     src/app/startup_dialog.cpp
-    src/core/alerts.cpp
-    src/core/alerts.h
     src/core/archive.cpp
     src/core/archive.h
     src/core/config.cpp

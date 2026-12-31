@@ -27,12 +27,8 @@ void Application::key(UINT key) {
     } else if (key == VK_RETURN || key == VK_SPACE) {
         action(ui.focus);
         return;
-    } else if ((key == VK_LEFT || key == VK_RIGHT) && ui.page < Count) {
-        if (ui.table)
-            action(key == VK_LEFT ? Previous : Next);
-        else
-            ui.cursor =
-                std::clamp((ui.cursor < 0 ? 307 : ui.cursor) + (key == VK_LEFT ? -1 : 1) * 5 * p.seconds, 15, 307);
+    } else if ((key == VK_LEFT || key == VK_RIGHT) && ui.page < Count && ui.page != Bluetooth) {
+        ui.cursor = std::clamp((ui.cursor < 0 ? 307 : ui.cursor) + (key == VK_LEFT ? -1 : 1) * 5 * p.seconds, 15, 307);
     } else
         return;
     InvalidateRect(fly, nullptr, FALSE);
@@ -101,7 +97,6 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case updated:
             worker.read(s, task);
             cache.update(s, visit);
-            notify();
             position(true);
             if (fly)
                 InvalidateRect(fly, nullptr, FALSE);

@@ -71,8 +71,6 @@ void Panel::draw(HWND hwnd, HDC dc, PanelState& state, Prefs prefs, const Snapsh
         view.settings();
     else if (state.page == Dashboard)
         view.dashboard(s.history);
-    else if (state.table)
-        view.tablePage();
     else
         view.detailPage();
     if (FAILED(r.target->EndDraw()))

@@ -383,58 +383,64 @@ vector<BluetoothDevice> bluetoothDevices() {
     // Query local PnP containers only. No radio discovery, endpoint activation or GATT reads.
     vector<BluetoothDevice> devices;
     wchar_t method[] = L"Bluetooth"; // Bluetooth and Bluetooth Low Energy
-    DEVPROP_FILTER_EXPRESSION filter{
-        DEVPROP_OPERATOR_LIST_ELEMENT_BEGINS_WITH_IGNORE_CASE,
-        {{DEVPKEY_DeviceContainer_DiscoveryMethod}, DEVPROP_TYPE_STRING, sizeof method, method}};
-    DEVPROPCOMPKEY keys[] = {{DEVPKEY_DeviceContainer_IsConnected},
-                             {DEVPKEY_DeviceContainer_IsPaired},
-                             {DEVPKEY_DeviceContainer_FriendlyName},
-                             {DEVPKEY_NAME},
-                             {btBattery},
-                             {batteryLife}};
+    DEVPROP_BOOLEAN connected = DEVPROP_TRUE;
+    DEVPROP_FILTER_EXPRESSION filter[] = {
+        {DEVPROP_OPERATOR_AND_OPEN},
+        {DEVPROP_OPERATOR_LIST_ELEMENT_BEGINS_WITH_IGNORE_CASE,
+         {{DEVPKEY_DeviceContainer_DiscoveryMethod}, DEVPROP_TYPE_STRING, sizeof method, method}},
+        {DEVPROP_OPERATOR_EQUALS,
+         {{DEVPKEY_DeviceContainer_IsConnected}, DEVPROP_TYPE_BOOLEAN, sizeof connected, &connected}},
+        {DEVPROP_OPERATOR_AND_CLOSE}};
+    DEVPROPCOMPKEY keys[] = {{DEVPKEY_DeviceContainer_FriendlyName}, {DEVPKEY_NAME}, {btBattery}, {batteryLife}};
     Objects containers;
-    if (FAILED(DevGetObjects(DevObjectTypeDeviceContainer, DevQueryFlagNone, ARRAYSIZE(keys), keys, 1, &filter,
-                             &containers.count, &containers.data)) ||
+    if (FAILED(DevGetObjects(DevObjectTypeDeviceContainer, DevQueryFlagNone, ARRAYSIZE(keys), keys, ARRAYSIZE(filter),
+                             filter, &containers.count, &containers.data)) ||
         !containers.count)
         return devices;
 
-    DEVPROPCOMPKEY props[] = {{DEVPKEY_Device_ContainerId}, {btBattery}, {batteryLife}};
-    DEVPROP_FILTER_EXPRESSION hasBattery[] = {{DEVPROP_OPERATOR_OR_OPEN},
-                                              {DEVPROP_OPERATOR_EXISTS, {{btBattery}}},
-                                              {DEVPROP_OPERATOR_EXISTS, {{batteryLife}}},
-                                              {DEVPROP_OPERATOR_OR_CLOSE}};
-    Objects nodes;
-    HRESULT hr = DevGetObjects(DevObjectTypeDevice, DevQueryFlagNone, ARRAYSIZE(props), props, ARRAYSIZE(hasBattery),
-                               hasBattery, &nodes.count, &nodes.data);
+    // Restrict the profile query to these connected containers. Class names are
+    // supplied by Windows, independent of user nicknames and display language.
+    vector<GUID> ids(containers.count);
+    vector<DEVPROP_FILTER_EXPRESSION> profiles{{DEVPROP_OPERATOR_OR_OPEN}};
     for (ULONG i = 0; i < containers.count; ++i) {
-        auto& obj = containers.data[i];
-        auto connection = property(obj, DEVPKEY_DeviceContainer_IsConnected);
-        auto paired = property(obj, DEVPKEY_DeviceContainer_IsPaired);
-        if (!connection || connection->Type != DEVPROP_TYPE_BOOLEAN)
-            continue;
-        bool connected = *static_cast<DEVPROP_BOOLEAN*>(connection->Buffer) == DEVPROP_TRUE;
-        if (!connected && (!paired || paired->Type != DEVPROP_TYPE_BOOLEAN ||
-                           *static_cast<DEVPROP_BOOLEAN*>(paired->Buffer) != DEVPROP_TRUE))
-            continue;
+        const auto& obj = containers.data[i];
         auto name = deviceName(obj, DEVPKEY_DeviceContainer_FriendlyName);
         if (name.empty())
             name = deviceName(obj, DEVPKEY_NAME);
-        double level = battery(obj);
-        GUID id{};
-        if (level < 0 && SUCCEEDED(hr) && SUCCEEDED(CLSIDFromString(obj.pszObjectId, &id))) {
-            for (ULONG j = 0; j < nodes.count; ++j) {
-                auto p = property(nodes.data[j], DEVPKEY_Device_ContainerId);
-                if (!p || p->Type != DEVPROP_TYPE_GUID || *static_cast<GUID*>(p->Buffer) != id)
-                    continue;
-                level = battery(nodes.data[j]);
-                if (level >= 0)
-                    break;
-            }
-        }
-        devices.push_back({std::move(name), connected, level});
+        devices.push_back({std::move(name), battery(obj)});
+        if (SUCCEEDED(CLSIDFromString(obj.pszObjectId, &ids[i])))
+            profiles.push_back(
+                {DEVPROP_OPERATOR_EQUALS, {{DEVPKEY_Device_ContainerId}, DEVPROP_TYPE_GUID, sizeof(GUID), &ids[i]}});
     }
-    std::sort(devices.begin(), devices.end(),
-              [](auto& a, auto& b) { return a.connected != b.connected ? a.connected : a.name < b.name; });
+    profiles.push_back({DEVPROP_OPERATOR_OR_CLOSE});
+    DEVPROPCOMPKEY props[] = {{DEVPKEY_Device_ContainerId}, {DEVPKEY_Device_Class}, {btBattery}, {batteryLife}};
+    Objects nodes;
+    if (profiles.size() > 2 &&
+        SUCCEEDED(DevGetObjects(DevObjectTypeDevice, DevQueryFlagNone, ARRAYSIZE(props), props, ULONG(profiles.size()),
+                                profiles.data(), &nodes.count, &nodes.data))) {
+        for (ULONG j = 0; j < nodes.count; ++j) {
+            const auto& obj = nodes.data[j];
+            auto p = property(obj, DEVPKEY_Device_ContainerId);
+            if (!p || p->Type != DEVPROP_TYPE_GUID || p->BufferSize != sizeof(GUID))
+                continue;
+            auto it = std::find(ids.begin(), ids.end(), *static_cast<const GUID*>(p->Buffer));
+            if (it == ids.end())
+                continue;
+            auto& device = devices[it - ids.begin()];
+            if (device.battery < 0)
+                device.battery = battery(obj);
+            const auto cls = deviceName(obj, DEVPKEY_Device_Class);
+            if (!_wcsicmp(cls.c_str(), L"AudioEndpoint") || !_wcsicmp(cls.c_str(), L"MEDIA"))
+                device.kind = DeviceKind::Audio;
+            else if (device.kind != DeviceKind::Audio && !_wcsicmp(cls.c_str(), L"Mouse"))
+                device.kind = DeviceKind::Mouse;
+            else if (device.kind == DeviceKind::Other && !_wcsicmp(cls.c_str(), L"Keyboard"))
+                device.kind = DeviceKind::Keyboard;
+        }
+    }
+    std::stable_sort(devices.begin(), devices.end(), [](const auto& a, const auto& b) {
+        return (a.battery < 0 ? 101 : a.battery) < (b.battery < 0 ? 101 : b.battery);
+    });
     return devices;
 }
 } // namespace trayloom

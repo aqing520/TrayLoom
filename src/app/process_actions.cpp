@@ -3,7 +3,7 @@
 
 namespace trayloom {
 void Application::processAction(int id) {
-    if (!fly || menuOpen || ui.table || paused || !hasRanking(ui.page))
+    if (!fly || menuOpen || paused || !hasRanking(ui.page))
         return;
     auto live = [&]() -> const Frame* {
         auto frame = cache.get(ui.page);
@@ -48,7 +48,7 @@ void Application::processAction(int id) {
         return;
     auto target = row.members.front().id;
     if (row.members.size() > 1) {
-        int choice = choose(id, processOptions(row, ui.page, frame->networkRank, p));
+        int choice = choose(id, processOptions(row, ui.page, frame->networkRank));
         if (choice < 0 || size_t(choice) >= row.members.size())
             return;
         target = row.members[choice].id;

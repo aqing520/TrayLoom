@@ -34,7 +34,8 @@ bool Archive::start(Tick now, const Streams& streams) {
     if (length && (!ReadFile(file, entries.data(), length, &n, nullptr) || n != length))
         return false;
     for (auto& e : entries) {
-        if (e.index >= streams.size())
+        // Slot 7 remains reserved for old Bluetooth entries so VRAM and latency keep their indices.
+        if (e.index >= streams.size() || e.index == Bluetooth)
             continue;
         auto& b = e.bucket;
         auto& pt = b.point;
@@ -58,6 +59,8 @@ bool Archive::start(Tick now, const Streams& streams) {
 bool Archive::save(Tick now, const Streams& streams) {
     std::vector<Entry> entries;
     for (size_t i = 0; i < streams.size(); ++i) {
+        if (i == Bluetooth)
+            continue;
         for (auto b : streams[i]->minutes)
             if (now - b.point.ms <= 86400000) {
                 b.point.ms += epoch;

@@ -57,10 +57,7 @@ void Application::positionPanel() {
     if (!fly)
         return;
     auto work = workArea();
-    if (ui.page == Net && !ui.table) {
-        const auto& net = cache.display(Net, p, s).net;
-        ui.compactNet = !net.wireless || (net.localReady && net.wifi.quality < 0);
-    }
+    ui.fit(cache.display(ui.page, p, s));
     int h = ui.height(p);
     int gap = px(8);
     int available = work.bottom - work.top - gap * 2;
@@ -84,7 +81,7 @@ void Application::positionPanel() {
 }
 
 void Application::position(bool paint) {
-    if (hidden || fullScreen()) {
+    if (hidden || !layout().width || fullScreen()) {
         if (IsWindowVisible(stripWindow()))
             ShowWindow(stripWindow(), SW_HIDE);
         positionPanel();
@@ -153,7 +150,6 @@ void Application::open(Module page, bool toggle) {
     ui.selectedProcess = ui.pressedProcess = {};
     ui.pressedRow = None;
     ui.more = 0;
-    ui.showIPv6 = false;
     ui.alternate = false;
     ui.paused = paused;
     ui.hotkeyError = hotkeyError;
@@ -162,7 +158,6 @@ void Application::open(Module page, bool toggle) {
     ui.error.clear();
     ++visit;
     ui.page = page;
-    ui.table = false;
     ui.cursor = -1;
     ui.focus = None;
     ui.hover = None;

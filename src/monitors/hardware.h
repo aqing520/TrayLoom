@@ -4,6 +4,7 @@
 namespace trayloom {
 Pack readPack();
 double packagePower();
-Thermal readThermal(bool extended, Tick now);
+enum class SensorMode { CpuOnly, Temperatures, Fans, Detail };
+Thermal readThermal(SensorMode mode, Tick now);
 void memoryDetails(Snapshot& s);
 } // namespace trayloom
