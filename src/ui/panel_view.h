@@ -29,6 +29,7 @@ struct PanelView : Painter {
     void processes(int start);
     void processorDetails();
     void gpuEngines();
+    void fpsChart();
     void ipField(const wchar_t* key, const wstring& value, float y, float width = 219);
     void networkDetails();
     void diskDetails();

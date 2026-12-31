@@ -57,6 +57,14 @@ Windows 11 x64 任务栏系统监控工具。使用 C++20 和 Win32 开发，任
 - 同路径替换程序可保留任务。移动到新的受保护目录后，先退出旧副本，从新位置启动并点击开关修复。删除程序前请先关闭开关。修复和删除任务可能需要再次通过 UAC。
 - 放在 Program Files 下的版本将设置和可选历史保存到 `%LOCALAPPDATA%\TrayLoom`。如需沿用便携版数据，退出程序后将 `TrayLoom.ini` 和需要保留的 `TrayLoom.history` 复制到此目录，再从受保护的位置启动。
 
+### FPS 与游戏悬浮窗
+
+在「设置 → 模块」启用 GPU，将组件样式改为 **FPS**。默认关闭。任务栏优先显示前台应用的帧率，无有效读数时恢复 GPU 占用率。GPU 详情提供 60 秒趋势、当前和平均 FPS、1% Low（最慢 1% 帧间隔的平均值换算为帧率）及平均帧时间。帧率每秒刷新，独立于 GPU 占用率的采样间隔。
+
+前台窗口覆盖整块显示器且持续提交画面时，左上角会自动出现鼠标可穿透的悬浮窗。同页的「全屏游戏悬浮窗」可选择四个角或关闭。CPU 和内存按模块启用状态显示。切出全屏时悬浮窗收起，退出游戏后最近的趋势最多保留一分钟。隐藏监控条、暂停采样或停用 FPS 时停止跟踪并清空帧率数据。
+
+通过 Windows 实时 ETW 统计前台进程活跃交换链成功提交的 DXGI Present 调用。丢帧和驱动插帧会让实际显示帧率与提交帧率不同。无需注入游戏或安装服务，帧率和游戏名称不写入历史文件。采集可能需要性能日志用户组或管理员权限。部分全屏程序可能被识别为游戏。独占全屏、跨进程渲染、Vulkan 和 OpenGL 游戏可能无法显示。
+
 ## 历史与隐私
 
 点图表右上角的时间菜单，可直接选择 **1、2、3、5、10 分钟**实时窗口和 **1、6、12、24 小时**回看。长时曲线为分钟均值；计数器首次差分、权限不足或设备未上报时保留缺口，不补模拟样本。切换所选显卡、卷、网卡时重置对应曲线。短时和分钟历史均有容量限制。排行只在 CPU、GPU、内存、网络和磁盘单项详情按需计算，默认合并同名进程。可在「设置 → 采集」关闭合并，设为 0 行可关闭进程查询。
@@ -118,6 +126,13 @@ cmake -S . -B build/dev -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
 cmake --build build/dev --config Release --parallel
 ctest --test-dir build/dev -C Release --output-on-failure
 cmake --install build/dev --config Release --prefix bin
+```
+
+可选帧率实测需要 D3D11 设备、ETW 权限且没有其他 TrayLoom 实例正在采集帧率。
+
+```powershell
+cmake --build build/dev --config Release --target trayloom_fps_test
+.\build\dev\Release\trayloom_fps_test.exe
 ```
 
 桌面测试默认关闭。需要测试时，请退出 TrayLoom，保持桌面已登录、未锁定且没有全屏应用。测试使用临时副本和独立配置。可在上面的 CMake 配置命令后追加 `-DTRAYLOOM_SMOKE_TESTS=ON` 并重新构建、运行 CTest，也可单独测量后台资源占用。

@@ -233,7 +233,11 @@ void Strip::draw(POINT pos, HDC print) const {
                     text(small, num(level), l, 15, r - l, 20);
             } else {
                 wstring title = tags[i], number = single(data, i, prefs);
-                if (style == Extra) {
+                if (i == GPU && style == Fps && !data.fps.denied && data.fps.current >= 0 &&
+                    std::isfinite(data.fps.current)) {
+                    title = L"FPS";
+                    number = num(data.fps.current);
+                } else if (style == Extra) {
                     switch (i) {
                         case GPU:
                             title = L"VRAM";

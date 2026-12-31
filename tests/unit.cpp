@@ -233,6 +233,8 @@ int testConfig() {
     p.mask = 39;
     p.cpuTemp = false;
     p.gpuTemp = true;
+    p.format[GPU] = Fps;
+    p.overlay = 4;
     p.format[Sensors] = Power;
     p.format[Battery] = BatteryIcon;
     p.graphics = 2;
@@ -342,6 +344,21 @@ int testSelections() {
         auto periods = menu(Period + i);
         CHECK(periods.items.front().first == 0 && periods.items[1].first == minimumPeriod(i));
     }
+    CHECK(!p.trackFps() && p.overlay == 1);
+    CHECK(validStyle(GPU, Fps) && !validStyle(CPU, Fps));
+    int normalHeight = panelHeight(GPU, p);
+    const int gpuStyle = Style + int(GPU);
+    CHECK(menu(gpuStyle).items.back().first == Fps && menu(gpuStyle).items.back().second == L"FPS");
+    applyPreference(p, Settings, gpuStyle, Fps);
+    CHECK(p.trackFps() && menu(gpuStyle).current == Fps);
+    CHECK(panelHeight(GPU, p) == normalHeight + 132);
+    CHECK(menu(FpsOverlay).items.size() == 5);
+    for (int corner = 0; corner <= 4; ++corner) {
+        applyPreference(p, Settings, FpsOverlay, corner);
+        CHECK(menu(FpsOverlay).current == corner && p.trackFps());
+    }
+    p.toggle(GPU);
+    CHECK(!p.trackFps() && panelHeight(GPU, p) == normalHeight);
     const int batteryStyle = Style + int(Battery);
     CHECK(menu(batteryStyle).current == Symbol);
     CHECK(menu(batteryStyle).items.back().second == L"Icon only");

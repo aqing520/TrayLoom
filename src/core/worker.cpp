@@ -2,6 +2,7 @@
 #include "archive.h"
 #include "monitors/devices.h"
 #include "monitors/engines.h"
+#include "monitors/game_target.h"
 #include "monitors/gpu.h"
 #include "monitors/hardware.h"
 #include "monitors/network.h"
@@ -16,6 +17,7 @@ namespace trayloom {
 namespace {
 struct Sampler {
     GpuHost gpu;
+    GameTarget game;
     Engines engines;
     DiskProbe disk;
     NetworkProbe network;
@@ -249,7 +251,7 @@ struct Sampler {
         const bool changedGPU = p.graphics != prior.prefs.graphics;
         const bool changedNet = p.adapter != prior.prefs.adapter;
         applyChanges(r, changedGPU, changedNet);
-        Tick next = now + 60000;
+        Tick next = game.update(s.fps, now, p.trackFps() && !r.paused && !r.hidden);
         bool sensors = p.enabled(Sensors) || r.page == Sensors;
         if (p.enabled(Sensors) != prior.prefs.enabled(Sensors) || p.format[Sensors] != prior.prefs.format[Sensors])
             due[Sensors] = due[GPU] = 0;

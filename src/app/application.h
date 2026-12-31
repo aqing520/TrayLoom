@@ -4,6 +4,7 @@
 #include "core/detail_cache.h"
 #include "ui/selection.h"
 #include "ui/strip.h"
+#include "ui/game_overlay.h"
 #include <shellapi.h>
 #include "platform/update.h"
 
@@ -30,6 +31,7 @@ class Application {
     Snapshot s;
     Taskbar task;
     Panel panel;
+    GameOverlay overlay;
     Tick releasePanelAt = 0;
     PanelState ui;
     const Selection* activeOptions = nullptr;

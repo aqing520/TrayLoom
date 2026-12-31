@@ -10,6 +10,8 @@ class DetailCache {
 
   public:
     void invalidate(const Prefs& before, const Prefs& after) {
+        if (before.trackFps() != after.trackFps())
+            pages[GPU].reset();
         if (before.graphics != after.graphics || before.gpuTemp != after.gpuTemp) {
             pages[GPU].reset();
             pages[Sensors].reset();
@@ -41,6 +43,8 @@ class DetailCache {
                   net.address.v4 != saved.address.v4)))
                 pages[Net].reset();
         }
+        if (m != GPU && pages[GPU])
+            pages[GPU]->fps = live.fps;
         if (m >= Count)
             return;
         auto& page = pages[m];
@@ -56,6 +60,8 @@ class DetailCache {
         if (live.rankWarming && (m != Net || page->networkRank == live.networkRank))
             previous = std::move(page->top);
         *page = live;
+        if (m != GPU)
+            page->fps = {};
         if (m != Net)
             page->net = {};
         if (m != Bluetooth)

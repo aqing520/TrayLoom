@@ -35,6 +35,7 @@ enum Action {
     SaveMinutes,
     CheckUpdate,
     InstallUpdate,
+    FpsOverlay,
     ThemeChoice = 50,
     Interval = 53,
     Tab = 60,

@@ -92,6 +92,13 @@ Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame
         menu.current = p.padding[id - Padding];
         for (int v : {0, 4, 8, 12, 16})
             menu.add(v, L"+" + num(v, 0, L" DIP"));
+    } else if (id == FpsOverlay) {
+        menu.current = p.overlay;
+        menu.add(0, off);
+        menu.add(1, p.tr(L"左上角", L"Top left"));
+        menu.add(2, p.tr(L"右上角", L"Top right"));
+        menu.add(3, p.tr(L"左下角", L"Bottom left"));
+        menu.add(4, p.tr(L"右下角", L"Bottom right"));
     } else if (id == Gap) {
         menu.current = p.gap;
         for (int v : {0, 2, 4, 6, 8, 12})

@@ -53,6 +53,67 @@ wstring PanelView::age(Tick ms) const {
     return num(seconds / 3600, 2, tr(L" 时", L" h"));
 }
 
+void PanelView::fpsChart() {
+    const auto& fps = s.fps;
+    line(15, 470, 307, 470, c.rule);
+    text(tr(L"FPS · 60 秒", L"FPS · 60 s"), 16, 482, 76, 12, c.text, left, true);
+    wstring target = fps.name;
+    if (target.empty() && fps.pid)
+        target = L"PID " + std::to_wstring(fps.pid);
+    if (fps.denied)
+        target = tr(L"FPS 采集不可用", L"FPS capture unavailable");
+    else if (fps.current < 0)
+        target = target.empty() ? tr(L"等待游戏", L"Waiting for a game") : tr(L"上次 · ", L"Last · ") + target;
+    if (target.size() > 26)
+        target = target.substr(0, 21) + L"…" + target.substr(target.size() - 4);
+    text(target, 94, 482, 212, 12, fps.denied ? c.orange : c.muted, right);
+    const wchar_t* labels[] = {tr(L"当前", L"Current"), tr(L"平均", L"Average"), L"1% Low",
+                               tr(L"帧时间", L"Frame time")};
+    const double values[] = {fps.current, fps.average, fps.low, fps.ms};
+    for (int i = 0; i < 4; ++i) {
+        float x = 15.f + 73 * i;
+        text(labels[i], x, 507, 73, 11, c.muted, center);
+        text(num(values[i], i == 3 ? 2 : 1, i == 3 ? L" ms" : L""), x, 527, 73, 13, i ? c.text : c.blue, center, true);
+    }
+    constexpr Tick duration = 60000;
+    const auto valid = [&](const Point& pt) {
+        return pt.ms <= s.asOf && s.asOf - pt.ms <= duration && pt.r.value >= 0 && std::isfinite(pt.r.value);
+    };
+    double peak = -1;
+    for (const auto& pt : fps.points)
+        if (valid(pt))
+            peak = std::max(peak, pt.r.value);
+    if (peak < 0) {
+        box(15, 545, 292, 43, 6, c.selected);
+        text(fps.denied ? tr(L"请检查性能日志权限", L"Check performance log permissions")
+                        : tr(L"等待帧率数据…", L"Waiting for frames…"),
+             15, 566, 292, 12, c.muted, center);
+        return;
+    }
+    for (int i = 0; i <= 4; ++i)
+        line(15 + i * 73.f, 545, 15 + i * 73.f, 588, c.rule, .6f);
+    line(15, 588, 307, 588, c.track);
+    // Preserve gaps when a process stops presenting frames, regardless of point order.
+    const double scale = std::max(1., peak);
+    const Point* previous = nullptr;
+    float lastX = 0, lastY = 0;
+    for (const auto& pt : fps.points) {
+        if (!valid(pt)) {
+            previous = nullptr;
+            continue;
+        }
+        float x = 307 - 292.f * float(s.asOf - pt.ms) / float(duration);
+        float y = 588 - 43.f * float(pt.r.value / scale);
+        if (previous && std::max(pt.ms, previous->ms) - std::min(pt.ms, previous->ms) < 1900)
+            line(lastX, lastY, x, y, c.blue, 1.7f);
+        else
+            dc->FillEllipse(Ellipse(Point2F(x, y), 1.7f, 1.7f), ink(c.blue));
+        previous = &pt;
+        lastX = x;
+        lastY = y;
+    }
+}
+
 void PanelView::chart(int top) {
     bool pair = paired();
     auto& hist = series();

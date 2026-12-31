@@ -450,6 +450,8 @@ void PanelView::detailPage() {
             row(tr(L"核心频率", L"Core clock"), num(s.mhz, 0, L" MHz"), 345);
             row(tr(L"显存容量", L"VRAM capacity"), gib(s.vramTotal), 368);
             gpuEngines();
+            if (prefs.trackFps())
+                fpsChart();
             break;
         case RAM: {
             double used = s.metrics[RAM].value;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TrayLoom VERSION 0.4.1 LANGUAGES CXX)
+project(TrayLoom VERSION 0.5.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "TrayLoom requires a 64-bit Windows MSVC toolchain.")
@@ -38,6 +38,10 @@ add_library(trayloom_runtime STATIC
     src/monitors/devices.h
     src/monitors/engines.cpp
     src/monitors/engines.h
+    src/monitors/fps.cpp
+    src/monitors/fps.h
+    src/monitors/game_target.cpp
+    src/monitors/game_target.h
     src/monitors/gpu.cpp
     src/monitors/gpu.h
     src/monitors/hardware.cpp
@@ -74,6 +78,8 @@ add_library(trayloom_runtime STATIC
     src/ui/preferences.cpp
     src/ui/selection.cpp
     src/ui/selection.h
+    src/ui/game_overlay.h
+    src/ui/game_overlay.cpp
     src/ui/strip.cpp
     src/ui/strip.h
     src/ui/theme.h
@@ -125,6 +131,9 @@ if(BUILD_TESTING)
     add_executable(trayloom_tests tests/unit.cpp)
     target_link_libraries(trayloom_tests PRIVATE trayloom_runtime)
     add_test(NAME unit COMMAND trayloom_tests)
+    # Requires a DXGI device and permission to start a real-time ETW session.
+    add_executable(trayloom_fps_test EXCLUDE_FROM_ALL tests/fps.cpp)
+    target_link_libraries(trayloom_fps_test PRIVATE trayloom_runtime d3d11)
 
     if(TRAYLOOM_SMOKE_TESTS)
         find_program(POWERSHELL_EXECUTABLE NAMES powershell.exe REQUIRED)

@@ -1,4 +1,5 @@
 #include "application.h"
+#include "monitors/game_target.h"
 #include <dwmapi.h>
 
 namespace trayloom {
@@ -81,6 +82,13 @@ void Application::positionPanel() {
 }
 
 void Application::position(bool paint) {
+    HWND game = nullptr;
+    if (!paused && !hidden && p.trackFps() && p.overlay && s.fps.current > 0 && !s.fps.denied)
+        game = fullscreenTarget(s.fps.pid);
+    if (game)
+        overlay.show(game, s, p);
+    else
+        overlay.hide();
     if (hidden || !layout().width || fullScreen()) {
         if (IsWindowVisible(stripWindow()))
             ShowWindow(stripWindow(), SW_HIDE);

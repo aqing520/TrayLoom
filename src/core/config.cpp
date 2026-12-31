@@ -26,6 +26,7 @@ template <class F> void fields(Prefs& p, F field) {
     field(L"Volume", p.volume);
     field(L"Adapter", p.adapter);
     field(L"Graphics", p.graphics);
+    field(L"FpsOverlay", p.overlay);
     field(L"HideFull", p.hideFull);
     for (int i = 0; i < Count; ++i) {
         auto k = std::to_wstring(i);
@@ -73,6 +74,8 @@ Prefs Config::load() const {
     p.volume = std::clamp(p.volume, 0, 26);
     p.adapter = std::max(0, p.adapter);
     p.graphics = std::clamp(p.graphics, 0, 64);
+    if (p.overlay < 0 || p.overlay > 4)
+        p.overlay = 1;
     p.rows = std::clamp(p.rows, 0, 8);
     p.rankSeconds = std::clamp(p.rankSeconds, 1, 60);
     auto order = p.order;

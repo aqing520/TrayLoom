@@ -37,6 +37,9 @@ void applyPreference(Prefs& p, Module page, int id, int value) {
         case GpuSensor:
             p.gpuTemp = !p.gpuTemp;
             break;
+        case FpsOverlay:
+            p.overlay = value;
+            break;
         case Float:
             p.floating = !p.floating;
             break;

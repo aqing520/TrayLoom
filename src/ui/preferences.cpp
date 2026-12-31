@@ -1,4 +1,5 @@
 #include "panel_view.h"
+#include "selection.h"
 #include "version.h"
 
 namespace trayloom {
@@ -126,8 +127,13 @@ void PanelView::settings() {
             if (n + 1 < Count)
                 button(Down + n, 277, y, 31, 33, L"↓");
         }
-        note = tr(L"点击数值展开选项，至少保留一个模块。", L"Click a value to choose. Keep one module on.");
-        button(ToDashboard, 98, 457, 126, 30, tr(L"查看系统概览  ›", L"Overview  ›"));
+        if (prefs.trackFps()) {
+            auto menu = selectionFor(FpsOverlay, prefs, ui, s);
+            option(FpsOverlay, 426, tr(L"全屏游戏悬浮窗", L"Fullscreen overlay"), menu.items[menu.current].second);
+        } else {
+            note = tr(L"点击数值展开选项，至少保留一个模块。", L"Click a value to choose. Keep one module on.");
+            button(ToDashboard, 98, 457, 126, 30, tr(L"查看系统概览  ›", L"Overview  ›"));
+        }
     } else if (active == AppearanceTab) {
         choices(ThemeChoice, 93, tr(L"外观", L"Appearance"),
                 {tr(L"系统", L"System"), tr(L"浅色", L"Light"), tr(L"深色", L"Dark")}, prefs.theme);
@@ -202,7 +208,13 @@ void PanelView::settings() {
         note = tr(L"无法写入配置，更改仅本次有效", L"Could not save. Changes apply this session only.");
     if (!ui.error.empty())
         note = ui.error;
-    text(note, 10, active == AppearanceTab ? 430.f : 441.f, 302, 12, c.muted, center);
+    if (active == Tab && prefs.trackFps()) {
+        if (note.empty())
+            button(ToDashboard, 98, 460, 126, 30, tr(L"查看系统概览  ›", L"Overview  ›"));
+        else
+            text(note, 10, 475, 302, 12, c.muted, center);
+    } else
+        text(note, 10, active == AppearanceTab ? 430.f : 441.f, 302, 12, c.muted, center);
 }
 
 void PanelView::dashboard(const std::array<History, Count>& history) {

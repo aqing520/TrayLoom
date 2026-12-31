@@ -17,7 +17,7 @@ constexpr wchar_t const* names[] = {L"CPU",    L"GPU",  L"内存", L"网络", L"
                                     L"传感器", L"蓝牙", L"",     L"设置", L"系统概览"};
 constexpr wchar_t const* tags[] = {L"CPU", L"GPU", L"RAM", L"NET", L"I/O", L"BAT", L"TEMP", L"BT"};
 constexpr double missing = -1;
-enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, Power, BatteryIcon, FormatCount };
+enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, Power, BatteryIcon, Fps, FormatCount };
 // Keep stored style numbers intact when a legacy presentation no longer has a chart.
 inline int displayStyle(int module, int style) {
     if (module == Bluetooth && (style == Graphic || style == Bars))
@@ -28,7 +28,7 @@ inline int displayStyle(int module, int style) {
 }
 inline bool validStyle(int i, int style) {
     return style >= 0 && style < FormatCount && (style != Power || i == Sensors) &&
-           (style != BatteryIcon || i == Battery) &&
+           (style != BatteryIcon || i == Battery) && (style != Fps || i == GPU) &&
            !(style == Dial && (i == Net || i == Sensors)) && !(i == CPU && style == Extra);
 }
 
@@ -47,7 +47,8 @@ struct Prefs {
     int gap = 0, rows = 5, rankSeconds = 2, volume = 0, adapter = 0, graphics = 0;
     bool archive = false, combined = false, separator = false, merge = true, cores = true, hotkeys = false;
     bool probe = false, hideFull = false;
-    int publicIp = IpRegion;
+    int publicIp = IpRegion, overlay = 1;
+    bool trackFps() const { return enabled(GPU) && format[GPU] == Fps; }
     bool floating = false, cpuTemp = true, gpuTemp = true, english = true;
     const wchar_t* tr(const wchar_t* zh, const wchar_t* en) const { return english ? en : zh; }
     const wchar_t* name(int i) const {
@@ -171,7 +172,15 @@ inline bool hasRanking(Module page) {
     return page == CPU || page == GPU || page == RAM || page == Net || page == Disk;
 }
 
+struct FpsData {
+    DWORD pid = 0;
+    double current = missing, average = missing, low = missing, ms = missing;
+    std::vector<Point> points;
+    bool denied = false;
+    wstring name;
+};
 struct Frame {
+    FpsData fps;
     unsigned visit = 0;
     int adapter = 0, graphics = 0, volume = 0;
     bool rankWarming = false;

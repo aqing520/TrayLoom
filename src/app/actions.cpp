@@ -123,6 +123,8 @@ void Application::command(UINT cmd) {
         open(Dashboard);
     if (cmd == Suspend) {
         paused = !paused;
+        if (paused)
+            overlay.hide();
         ui.paused = paused;
         ui.selectedProcess = {};
         request();

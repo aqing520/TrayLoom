@@ -65,6 +65,14 @@ Administrator startup is off by default. To use it, place `TrayLoom.exe` or the 
 - Replace the executable at the same path to update. To move it, exit the old copy, open the new protected copy and use the switch to repair the task. Disable the switch before deleting the executable. Repair and removal may require UAC.
 - Copies under Program Files use `%LOCALAPPDATA%\TrayLoom` for settings and optional history. To keep existing portable data, exit TrayLoom and copy `TrayLoom.ini` and, if needed, `TrayLoom.history` there before starting the protected copy.
 
+### FPS and the game overlay
+
+In **Settings → Modules**, enable **GPU** and choose **FPS** as its widget. This is opt-in. The taskbar shows the foreground app's frame rate when available and GPU usage otherwise. Open GPU details for a 60-second chart, current and average FPS, 1% low (the reciprocal of the mean of the slowest 1% of frame intervals), and mean frame time. FPS refreshes once per second independently of GPU usage.
+
+For a full-screen foreground window with sustained frame activity, a click-through overlay appears in the top left. **Fullscreen overlay** on the same tab offers all four corners or **Off**. CPU and RAM appear if enabled. Switching away, hiding the strip or pausing sampling hides the overlay. The last trace stays in memory for up to a minute after a game closes. Pausing, hiding or disabling FPS stops capture and clears it.
+
+TrayLoom uses real-time Windows ETW to count successful DXGI Present calls on one active swap chain. These are application submissions. Dropped frames and driver-generated frames can make displayed FPS different. TrayLoom does not inject code, install a service, or save FPS or game names to history. Capture may require Performance Log Users membership or administrator rights. Some full-screen apps may be mistaken for games. Exclusive fullscreen, games rendering in a different process, Vulkan and OpenGL may not work.
+
 ## History and privacy
 
 Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of live data and 1, 6, 12, or 24 hours of history. Longer views show one-minute averages. Gaps indicate missing samples, for example when a counter needs a second reading or a device reports no value.
@@ -138,6 +146,13 @@ cmake -S . -B build/dev -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTING=ON
 cmake --build build/dev --config Release --parallel
 ctest --test-dir build/dev -C Release --output-on-failure
 cmake --install build/dev --config Release --prefix bin
+```
+
+Optional live FPS test (requires a D3D11 device and ETW access, with no other TrayLoom FPS capture running):
+
+```powershell
+cmake --build build/dev --config Release --target trayloom_fps_test
+.\build\dev\Release\trayloom_fps_test.exe
 ```
 
 Interactive desktop tests are off by default. Exit TrayLoom and use an unlocked desktop with no full-screen apps. Tests run a temporary copy with separate settings. Add `-DTRAYLOOM_SMOKE_TESTS=ON` to the CMake configure command, rebuild, and run CTest. To measure background resource use separately, run the following commands.
