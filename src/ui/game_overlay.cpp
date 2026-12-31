@@ -29,7 +29,7 @@ HWND createOverlay(const RECT& monitor) {
 
 // White GDI text is a coverage mask. Keep the text opaque over a translucent charcoal background.
 unsigned shade(unsigned coverage, unsigned ink) {
-    constexpr unsigned background = 0xd0101319;
+    constexpr unsigned background = 0xb00e1015; // Premultiplied ARGB, 69% opacity.
     unsigned pixel = 0;
     for (int shift : {0, 8, 16, 24}) {
         const auto fg = (ink >> shift) & 255;
