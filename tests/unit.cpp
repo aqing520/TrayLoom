@@ -234,6 +234,7 @@ int testConfig() {
     p.cpuTemp = false;
     p.gpuTemp = true;
     p.format[Sensors] = Power;
+    p.format[Battery] = BatteryIcon;
     p.graphics = 2;
     p.volume = 4;
     p.adapter = 17;
@@ -341,6 +342,13 @@ int testSelections() {
         auto periods = menu(Period + i);
         CHECK(periods.items.front().first == 0 && periods.items[1].first == minimumPeriod(i));
     }
+    const int batteryStyle = Style + int(Battery);
+    CHECK(menu(batteryStyle).current == Symbol);
+    CHECK(menu(batteryStyle).items.back().second == L"Icon only");
+    applyPreference(p, Settings, batteryStyle, BatteryIcon);
+    CHECK(menu(batteryStyle).current == BatteryIcon);
+    CHECK(wstring(formatName(Battery, BatteryIcon, false)) == L"仅图标");
+    CHECK(!validStyle(Bluetooth, BatteryIcon) && displayStyle(Battery, Numeric) == Symbol);
     p.format[Bluetooth] = Graphic;
     auto bluetooth = menu(Style + int(Bluetooth));
     CHECK(bluetooth.current == Numeric && p.format[Bluetooth] == Graphic);
@@ -471,6 +479,9 @@ int testHistory() {
     p.mask = 1 << Battery;
     p.hideFull = true;
     CHECK(Layout(p, true).hit(0) == Battery);
+    CHECK(Layout(p).width == 66);
+    p.format[Battery] = BatteryIcon;
+    CHECK(Layout(p).width == 34 && Layout(p).hit(33) == Battery && Layout(p).hit(34) == Closed);
     Frame status;
     status.power.BatteryFlag = 255;
     CHECK(!status.noBattery());

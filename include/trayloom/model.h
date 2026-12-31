@@ -17,7 +17,7 @@ constexpr wchar_t const* names[] = {L"CPU",    L"GPU",  L"内存", L"网络", L"
                                     L"传感器", L"蓝牙", L"",     L"设置", L"系统概览"};
 constexpr wchar_t const* tags[] = {L"CPU", L"GPU", L"RAM", L"NET", L"I/O", L"BAT", L"TEMP", L"BT"};
 constexpr double missing = -1;
-enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, Power, FormatCount };
+enum Format { Numeric, Graphic, Bars, Symbol, Extra, Dial, Label, Power, BatteryIcon, FormatCount };
 // Keep stored style numbers intact when a legacy presentation no longer has a chart.
 inline int displayStyle(int module, int style) {
     if (module == Bluetooth && (style == Graphic || style == Bars))
@@ -28,6 +28,7 @@ inline int displayStyle(int module, int style) {
 }
 inline bool validStyle(int i, int style) {
     return style >= 0 && style < FormatCount && (style != Power || i == Sensors) &&
+           (style != BatteryIcon || i == Battery) &&
            !(style == Dial && (i == Net || i == Sensors)) && !(i == CPU && style == Extra);
 }
 

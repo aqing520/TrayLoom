@@ -145,7 +145,7 @@ void Strip::draw(POINT pos, HDC print) const {
             int end = r - (graph ? Layout::graphWidth : 0);
             auto v = data.metrics[i];
             bool pair = (i == Net || i == Disk) && (style == Numeric || graph);
-            const bool battery = i == Battery && style == Symbol;
+            const bool battery = i == Battery && (style == Symbol || style == BatteryIcon);
             const bool charging = battery && data.power.BatteryFlag != 255 && (data.power.BatteryFlag & 8);
             const bool bluetooth = i == Bluetooth && (style == Numeric || style == Extra || style == Symbol);
             const bool sensors = i == Sensors && (style == Numeric || style == Extra || style == Power);
@@ -161,12 +161,13 @@ void Strip::draw(POINT pos, HDC print) const {
                     text(digits, unit, l + 45, mid - 9, end - l - 45, 18, DT_LEFT);
                 }
             } else if (battery) {
-                const int cx = centre - 17;
+                const int cx = style == BatteryIcon ? centre - 2 : centre - 17;
                 const double level = std::clamp(v.value / 100., 0., 1.);
                 mark(cx, 19, 16, 10, [&](double x, double y) {
                     return batteryMark(x, y, level, charging) || (charging && lightning(x * 1.25, y * 1.25));
                 });
-                text(digits, percent(v.value), centre, 10, 32, 18);
+                if (style != BatteryIcon)
+                    text(digits, percent(v.value), centre, 10, 32, 18);
             } else if (bluetooth) {
                 if (style == Symbol)
                     mark(centre, 19, 8, 12, bluetoothMark);
@@ -314,7 +315,7 @@ void Strip::draw(POINT pos, HDC print) const {
                         }
             }
             const bool hasTitle = !pair && !battery && !bluetooth && !sensors && style != Label && style != Symbol;
-            const int iconEnd = px(centre);
+            const int iconEnd = style == BatteryIcon ? x1 : px(centre);
             const bool lowBattery = battery && v.value >= 0 && v.value <= 20;
             int radius = px(6);
             for (int y = 0; y < h; ++y)

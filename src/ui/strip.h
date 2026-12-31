@@ -45,8 +45,8 @@ struct Layout {
                 int size = numeric[i];
                 if (style == Graphic || style == Bars)
                     size = (i == Sensors || i == Battery ? 53 : numeric[i]) + graphWidth;
-                else if (style == Symbol)
-                    size = i == Battery ? 66 : 34;
+                else if (style == Symbol || style == BatteryIcon)
+                    size = i == Battery && style == Symbol ? 66 : 34;
                 else if (style == Extra)
                     size = extra[i];
                 else if (style == Dial)

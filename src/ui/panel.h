@@ -23,6 +23,8 @@ inline int panelHeight(Module m, const Prefs& p) {
     return height[m] + extra + (hasRanking(m) && p.rows ? 27 + p.rows * 22 : 0);
 }
 inline const wchar_t* formatName(int i, int style, bool english) {
+    if (style == BatteryIcon)
+        return english ? L"Icon only" : L"仅图标";
     if (style == Power)
         return english ? L"Power" : L"功耗";
     if (i == Sensors && style == Numeric)
