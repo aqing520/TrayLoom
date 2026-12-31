@@ -40,7 +40,7 @@ unsigned shade(unsigned coverage, unsigned ink) {
 }
 
 constexpr int chartWidth = 88;
-constexpr Tick chartSpan = 20000;
+constexpr Tick chartSpan = trendWindow;
 
 // Draw into the same coverage mask as the labels. The newest sample stays on the right.
 void sparkline(unsigned* pixels, SIZE size, int dpi, const std::vector<Point>& points) {
@@ -88,7 +88,7 @@ void sparkline(unsigned* pixels, SIZE size, int dpi, const std::vector<Point>& p
         }
         const double x = scale * (94 + (chartWidth - 12) * (1. - double(now - p.ms) / chartSpan));
         const double y = scale * (27 - 18 * (p.r.value - bottom) / range);
-        if (previous && p.ms - previous->ms < 1900)
+        if (previous && p.ms - previous->ms <= trendGap(1))
             stroke(px, py, x, y, .8 * scale);
         else
             stroke(x, y, x, y, .8 * scale);

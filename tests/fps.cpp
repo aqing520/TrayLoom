@@ -48,11 +48,12 @@ int main() {
         printf("%d Hz: %.2f FPS, average %.2f, low %.2f, %.2f ms\n", hz, fps.current, fps.average, fps.low, fps.ms);
         if (fps.pid != GetCurrentProcessId() || std::abs(fps.current - hz) > hz * .12 ||
             std::abs(fps.average - hz) > hz * .1 || !(fps.low > 0 && fps.low <= fps.average + .01) ||
-            std::abs(fps.ms * fps.current - 1000.) > .01 || fps.points.size() < 2)
+            std::abs(fps.ms * fps.current - 1000.) > .01 || fps.points.empty() || fps.points.back().r.value < 0)
             return 1;
         Sleep(2400);
         if (sample().current >= 0 || monitor.sample(0, GetTickCount64()).current >= 0)
             return 1;
+        monitor.reset();
     }
     swap.Reset();
     DestroyWindow(window);

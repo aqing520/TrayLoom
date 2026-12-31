@@ -56,7 +56,7 @@ wstring PanelView::age(Tick ms) const {
 void PanelView::fpsChart() {
     const auto& fps = s.fps;
     line(15, 470, 307, 470, c.rule);
-    text(tr(L"FPS · 60 秒", L"FPS · 60 s"), 16, 482, 76, 12, c.text, left, true);
+    text(tr(L"FPS · 30 分钟", L"FPS · 30 min"), 16, 482, 96, 12, c.text, left, true);
     wstring target = fps.name;
     if (target.empty() && fps.pid)
         target = L"PID " + std::to_wstring(fps.pid);
@@ -66,7 +66,7 @@ void PanelView::fpsChart() {
         target = target.empty() ? tr(L"等待游戏", L"Waiting for a game") : tr(L"上次 · ", L"Last · ") + target;
     if (target.size() > 26)
         target = target.substr(0, 21) + L"…" + target.substr(target.size() - 4);
-    text(target, 94, 482, 212, 12, fps.denied ? c.orange : c.muted, right);
+    text(target, 114, 482, 192, 12, fps.denied ? c.orange : c.muted, right);
     const wchar_t* labels[] = {tr(L"当前", L"Current"), tr(L"平均", L"Average"), L"1% Low",
                                tr(L"帧时间", L"Frame time")};
     const double values[] = {fps.current, fps.average, fps.low, fps.ms};
@@ -75,7 +75,7 @@ void PanelView::fpsChart() {
         text(labels[i], x, 507, 73, 11, c.muted, center);
         text(num(values[i], i == 3 ? 2 : 1, i == 3 ? L" ms" : L""), x, 527, 73, 13, i ? c.text : c.blue, center, true);
     }
-    constexpr Tick duration = 60000;
+    constexpr Tick duration = trendWindow;
     const auto valid = [&](const Point& pt) {
         return pt.ms <= s.asOf && s.asOf - pt.ms <= duration && pt.r.value >= 0 && std::isfinite(pt.r.value);
     };
@@ -104,7 +104,7 @@ void PanelView::fpsChart() {
         }
         float x = 307 - 292.f * float(s.asOf - pt.ms) / float(duration);
         float y = 588 - 43.f * float(pt.r.value / scale);
-        if (previous && std::max(pt.ms, previous->ms) - std::min(pt.ms, previous->ms) < 1900)
+        if (previous && std::max(pt.ms, previous->ms) - std::min(pt.ms, previous->ms) <= trendGap(1))
             line(lastX, lastY, x, y, c.blue, 1.7f);
         else
             dc->FillEllipse(Ellipse(Point2F(x, y), 1.7f, 1.7f), ink(c.blue));
@@ -131,13 +131,18 @@ void PanelView::chart(int top) {
     }
     double scale = std::max(peak, pair || latency() ? 1. : memoryChart() ? std::max(1., s.vramTotal) : 100.);
     Tick length = spans[ui.range] * 60000ULL;
-    Tick gap = ui.range >= 5 ? 125000 : latency() ? 35000 : prefs.period(m) * 1900ULL;
+    Tick gap = ui.range > defaultRange    ? 125000
+               : latency()                 ? 35000
+               : ui.range == defaultRange ? trendGap(prefs.period(m))
+                                          : prefs.period(m) * 1900ULL;
     bool switchable = m == GPU || (m == Net && prefs.probe);
     if (switchable)
         button(Alternate, 12, top - 30, 98, 24, historyTitle() + L"  ⇄", true);
     else
         text(historyTitle(), 15, top - 18.f, 107, 12, c.muted);
-    if (ui.range >= 5)
+    if (ui.range == defaultRange)
+        text(tr(L"10 秒均值", L"10 s avg."), 109, top - 18.f, 100, 11, c.muted, center);
+    else if (ui.range > defaultRange)
         text(tr(L"每分钟均值", L"Minute avg."), 109, top - 18.f, 100, 11, c.muted, center);
     button(Range, 217, top - 30, 94, 24, prefs.rangeLabel(ui.range), true);
     for (int i = 0; i <= 4; ++i)
@@ -172,7 +177,7 @@ void PanelView::chart(int top) {
                 continue;
             }
             unsigned first = j++;
-            while (j < count && value(j, channel) >= 0 && hist.at(j - 1).ms - hist.at(j).ms <= gap)
+            while (j < count && value(j, channel) >= 0 && hist.connected(j, gap))
                 ++j;
             ComPtr<ID2D1PathGeometry> path;
             ComPtr<ID2D1GeometrySink> sink;

@@ -268,16 +268,16 @@ void Strip::draw(POINT pos, HDC print) const {
                 const auto& hist = data.history[i];
                 double scale = pair ? 1 : 100;
                 if (pair)
-                    for (unsigned n = 0; n < hist.count; ++n) {
+                    for (unsigned n = 0; n < hist.count(); ++n) {
                         auto point = hist.at(n);
                         scale = std::max({scale, point.r.value, point.r.other});
                     }
-                Tick span = std::min(60000, prefs.period(i) * 15000);
+                constexpr Tick span = trendWindow;
                 for (int k = 0; k <= (pair ? 1 : 0); ++k) {
                     bool line = false;
-                    for (unsigned n = 0; n < hist.count; ++n) {
+                    for (unsigned n = 0; n < hist.count(); ++n) {
                         auto point = hist.at(n);
-                        auto age = hist.at(0).ms - point.ms;
+                        auto age = data.asOf - point.ms;
                         if (age > span)
                             break;
                         double val = k ? point.r.other : point.r.value;
@@ -292,10 +292,12 @@ void Strip::draw(POINT pos, HDC print) const {
                         if (style == Bars) {
                             MoveToEx(dc, x, base, nullptr);
                             LineTo(dc, x, y);
-                        } else if (line && hist.at(n - 1).ms - point.ms <= prefs.period(i) * 1800ULL)
+                        } else if (line && hist.connected(n, trendGap(prefs.period(i))))
                             LineTo(dc, x, y);
-                        else
+                        else {
                             MoveToEx(dc, x, y, nullptr);
+                            SetPixelV(dc, x, y, RGB(255, 255, 255));
+                        }
                         line = true;
                     }
                 }

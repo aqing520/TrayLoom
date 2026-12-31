@@ -85,7 +85,7 @@ struct SensorLayout {
 };
 struct PanelState {
     Module page = Closed;
-    int tab = 0, range = 0, more = 0;
+    int tab = 0, range = defaultRange, more = 0;
     startup::State logon;
     update::Status updateStatus = update::Status::Idle;
     wstring latest;

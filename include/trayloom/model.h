@@ -32,9 +32,15 @@ inline bool validStyle(int i, int style) {
            !(style == Dial && (i == Net || i == Sensors)) && !(i == CPU && style == Extra);
 }
 
-constexpr int spans[] = {1, 2, 3, 5, 10, 60, 360, 720, 1440};
-constexpr const wchar_t* rangeLabels[] = {L"1 分钟", L"2 分钟", L"3 分钟",  L"5 分钟", L"10 分钟",
-                                          L"1 小时", L"6 小时", L"12 小时", L"24 小时"};
+constexpr int spans[] = {1, 2, 3, 5, 10, 30, 60, 360, 720, 1440};
+constexpr int defaultRange = 5;
+constexpr Tick trendWindow = spans[defaultRange] * 60000ULL;
+constexpr Tick trendStep = 10000;
+constexpr Tick trendGap(int periodSeconds) {
+    return std::max(trendStep, Tick(periodSeconds) * 1000) * 19 / 10;
+}
+constexpr const wchar_t* rangeLabels[] = {L"1 分钟", L"2 分钟", L"3 分钟", L"5 分钟", L"10 分钟",
+                                          L"30 分钟", L"1 小时", L"6 小时", L"12 小时", L"24 小时"};
 constexpr int frequencies[] = {0, 1, 2, 5, 10, 15, 30, 60};
 constexpr int minimumPeriod(int i) {
     return i == Bluetooth ? 15 : i == Sensors ? 2 : 1;
@@ -58,7 +64,8 @@ struct Prefs {
     }
     const wchar_t* rangeLabel(int i) const {
         constexpr const wchar_t* en[] = {L"1 min", L"2 min", L"3 min", L"5 min", L"10 min",
-                                         L"1 h",   L"6 h",   L"12 h",  L"24 h"};
+                                         L"30 min", L"1 h", L"6 h", L"12 h", L"24 h"};
+        static_assert(std::size(spans) == std::size(en) && std::size(spans) == std::size(rangeLabels));
         return tr(rangeLabels[i], en[i]);
     }
     int period(int i) const { return std::max(minimumPeriod(i), intervals[i] ? intervals[i] : seconds); }
@@ -79,19 +86,13 @@ struct Point {
 };
 struct Series {
     std::vector<Point> points;
+    unsigned restored = 0;
     unsigned count() const { return unsigned(points.size()); }
     const Point& at(unsigned back) const { return points[points.size() - 1 - back]; }
-};
-struct History {
-    std::array<Point, 64> data{};
-    unsigned end = 0, count = 0;
-    Point at(unsigned back) const { return data[(end - 1 - back) % data.size()]; }
-    void add(Tick ms, Reading r) {
-        data[end++ % data.size()] = {ms, r};
-        if (count < data.size())
-            ++count;
-        while (count && ms - at(count - 1).ms > 60000)
-            --count;
+    bool connected(unsigned older, Tick gap) const {
+        if (older >= count() - restored)
+            gap = std::max<Tick>(gap, 125000);
+        return at(older - 1).ms - at(older).ms <= gap;
     }
 };
 struct Counters {
@@ -189,7 +190,7 @@ struct Frame {
     std::array<double, size_t(Engine::Count)> engineLoad{missing, missing, missing, missing, missing, missing};
     std::array<Reading, Count> metrics{};
     Series series;
-    int range = 0;
+    int range = defaultRange;
     Module view = Closed;
     bool alternate = false;
     wstring cpuName, gpuName;
@@ -218,6 +219,6 @@ struct Frame {
     Module ranking = Closed;
 };
 struct Snapshot : Frame {
-    std::array<History, Count> history{};
+    std::array<Series, Count> history{};
 };
 } // namespace trayloom

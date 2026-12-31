@@ -44,6 +44,6 @@ struct PanelView : Painter {
     void choices(int id, int y, const wchar_t* title, std::array<const wchar_t*, 3> labels, int selected);
     void about();
     void settings();
-    void dashboard(const std::array<History, Count>& history);
+    void dashboard(const std::array<Series, Count>& history);
 };
 } // namespace trayloom

@@ -240,7 +240,7 @@ struct Sampler {
             auto& data = r.alternate && r.page == GPU ? vram : r.alternate && r.page == Net ? ping : history[r.page];
             data.select(s.series, s.asOf, r.range);
         } else
-            s.series.points.clear();
+            s.series = {};
     }
 
     Tick sample(const Request& r, Tick now) {
@@ -347,8 +347,8 @@ struct Sampler {
             next = std::min(next, nextRank);
         for (int i = 0; i < Count; ++i)
             if (take[i] && i != Bluetooth) {
-                s.history[i].add(now, s.metrics[i]);
                 history[i].add(now, s.metrics[i]);
+                history[i].select(s.history[i], now, defaultRange);
             }
         selectSeries(r);
         prior = r;

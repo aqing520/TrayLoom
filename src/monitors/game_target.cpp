@@ -33,7 +33,7 @@ bool eligible(HWND window, DWORD pid) {
 Tick GameTarget::update(FpsData& data, Tick now, bool enabled) {
     if (!enabled) {
         if (due) {
-            monitor.sample(0, now);
+            monitor.reset();
             data = {};
             target = nullptr;
             pid = 0;
@@ -73,7 +73,7 @@ Tick GameTarget::update(FpsData& data, Tick now, bool enabled) {
     if (result.current >= 0 || result.denied) {
         result.name = name;
         data = std::move(result);
-    } else if (!data.points.empty() && now <= data.points.back().ms + 60000) {
+    } else if (!data.points.empty() && now - data.points.back().ms <= trendWindow) {
         // Keep the last trace for inspection, never show it as a live frame rate.
         data.current = data.ms = missing;
     } else {

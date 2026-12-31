@@ -10,7 +10,7 @@ struct Request {
     Prefs prefs;
     Module page = Closed;
     bool hidden = false, paused = false, alternate = false;
-    int range = 0;
+    int range = defaultRange;
     unsigned visit = 0;
     bool operator==(const Request&) const = default;
 };

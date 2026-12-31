@@ -372,6 +372,9 @@ int testSelections() {
     for (const auto& item : bluetooth.items)
         CHECK(item.first != Graphic && item.first != Bars);
     CHECK(menu(Range).items.size() == std::size(spans));
+    CHECK(menu(Range).current == defaultRange && menu(Range).items[defaultRange].second == L"30 min");
+    p.english = false;
+    CHECK(menu(Range).items[defaultRange].second == L"30 分钟");
     CHECK(menu(PublicIp).items.back().first == IpRegion);
     p.english = true;
     CHECK(menu(Rows).items[2].second == L"5 rows");
@@ -479,16 +482,28 @@ int testLayout() {
 }
 
 int testHistory() {
-    History h;
-    CHECK(!h.count);
-    for (unsigned n = 0; n < 100; n++)
-        h.add(n * 1000, {double(n)});
-    CHECK(h.count == 61 && h.at(0).r.value == 99 && h.at(60).r.value == 39);
-    h.add(165000, {0});
-    CHECK(h.count == 1);
-    for (int n = 0; n < 100; n++)
-        h.add(166000 + n, {double(n)});
-    CHECK(h.count == 64 && h.at(63).r.value == 36);
+    CHECK(PanelState{}.range == defaultRange && Frame{}.range == defaultRange);
+    CHECK(trendWindow == 1800000 && wstring(Prefs{}.rangeLabel(defaultRange)) == L"30 min");
+    Trend trend;
+    Series halfHour;
+    for (Tick second = 0; second <= 3600; ++second)
+        trend.add(second * 1000, {double(second), second % 2 ? 10. : missing});
+    trend.append(halfHour.points, 3600000);
+    CHECK(halfHour.count() == 181 && halfHour.at(0).r.value == 3600);
+    CHECK(halfHour.at(1).r.value == 3594.5 && halfHour.at(1).r.other == 10);
+    CHECK(halfHour.at(180).ms == 1809000 && halfHour.at(180).low.value == 1800);
+    halfHour.points.clear();
+    trend.append(halfHour.points, 3600000 + trendWindow + 1);
+    CHECK(!halfHour.count());
+    trend.add(5405000, {19});
+    trend.add(5406000, {51});
+    trend.append(halfHour.points, 5406000);
+    CHECK(halfHour.count() == 1 && halfHour.at(0).r.value == 51);
+    trend.add(5440000, {70});
+    halfHour.points.clear();
+    trend.append(halfHour.points, 5440000);
+    CHECK(halfHour.at(1).r.value == 35 && !halfHour.connected(1, trendGap(1)));
+    CHECK(halfHour.connected(1, trendGap(30)));
     CHECK(rate(125000) == L"125 KB/s" && rate(1500000000) == L"1.5 GB/s");
     CHECK(rate(-1) == L"—" && rate(0) == L"0 B/s");
     CHECK(degrees(0) == L"0 °C" && degrees(-1) == L"—");
@@ -516,12 +531,14 @@ int testHistory() {
     Series series;
     timeline.select(series, 62000, 0);
     CHECK(series.count() == 2);
-    timeline.select(series, 62000, 5);
+    timeline.select(series, 62000, defaultRange);
     CHECK(series.count() == 1 && series.at(0).r.value == 4 && series.at(0).r.other == 30);
     CHECK(series.at(0).low.value == 2 && series.at(0).high.other == 40);
     for (unsigned n = 1; n <= 1500; ++n)
         timeline.add(n * 60000ULL, {double(n)});
-    timeline.select(series, 90000000, 8);
+    timeline.select(series, 90000000, defaultRange);
+    CHECK(series.count() == 31 && series.at(30).r.value == 1470);
+    timeline.select(series, 90000000, 9);
     CHECK(series.count() == 1441 && series.at(1440).r.value == 60);
     CHECK(timeline.average(90000000, 300000) == 1498);
     wchar_t folder[MAX_PATH]{}, filename[MAX_PATH]{};
@@ -545,13 +562,18 @@ int testHistory() {
         Archive file(filename);
         Tick now = GetTickCount64();
         CHECK(file.update(true, now, streams));
-        sources[CPU].select(series, now, 5);
-        CHECK(series.count() == 1 && series.at(0).r.value == 41);
-        sources[Bluetooth].select(series, now, 8);
+        sources[CPU].select(series, now, defaultRange);
+        CHECK(series.count() == 1 && series.restored == 1 && series.at(0).r.value == 41);
+        sources[CPU].add(now - 61000, {42});
+        sources[CPU].select(series, now, defaultRange);
+        CHECK(series.count() == 2 && series.connected(1, trendGap(1)));
+        sources[CPU].select(series, now, 6);
+        CHECK(series.count() == 2 && series.at(1).r.value == 41);
+        sources[Bluetooth].select(series, now, 9);
         CHECK(!series.count());
-        sources[Count].select(series, now, 8);
+        sources[Count].select(series, now, 9);
         CHECK(series.count() == 1 && series.at(0).r.value == 77);
-        sources[Net].select(series, now, 8);
+        sources[Net].select(series, now, 9);
         CHECK(series.count() == 1 && series.at(0).r.other == 987);
         sources[Net].select(series, now, 0);
         CHECK(series.count() == 0);

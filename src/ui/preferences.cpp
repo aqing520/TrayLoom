@@ -217,7 +217,7 @@ void PanelView::settings() {
         text(note, 10, active == AppearanceTab ? 430.f : 441.f, 302, 12, c.muted, center);
 }
 
-void PanelView::dashboard(const std::array<History, Count>& history) {
+void PanelView::dashboard(const std::array<Series, Count>& history) {
     int y = 48;
     for (int i : prefs.order)
         if (prefs.enabled(i)) {
@@ -227,17 +227,17 @@ void PanelView::dashboard(const std::array<History, Count>& history) {
             bool pair = i == Net || i == Disk;
             double scale = pair ? 1 : 100;
             if (pair)
-                for (unsigned j = 0; j < h.count; ++j)
+                for (unsigned j = 0; j < h.count(); ++j)
                     scale = std::max({scale, h.at(j).r.value, h.at(j).r.other});
             if (i == Bluetooth)
                 text(tr(L"已连接", L"Connected"), 76, y + 24.f, 102, 12, c.muted, center);
             for (int k = 0; i != Bluetooth && k <= (pair ? 1 : 0); ++k) {
                 const bool below = i == Net ? k == 0 : k != 0;
                 float prevX = 0, prevY = 0;
-                for (unsigned j = 0; j < h.count; ++j) {
+                for (unsigned j = 0; j < h.count(); ++j) {
                     auto pt = h.at(j);
                     double v = k ? pt.r.other : pt.r.value;
-                    float x = 178 - 106 * float(s.asOf - pt.ms) / 60000;
+                    float x = 178 - 106 * float(s.asOf - pt.ms) / trendWindow;
                     if (x < 72)
                         break;
                     if (v < 0) {
@@ -246,7 +246,7 @@ void PanelView::dashboard(const std::array<History, Count>& history) {
                     }
                     float yy = y + (pair ? 24.f : 37.f) +
                                (below ? 1 : -1) * (pair ? 14.f : 27.f) * float(std::min(v / scale, 1.));
-                    if (prevX && h.at(j - 1).ms - pt.ms <= prefs.period(i) * 1800ULL)
+                    if (prevX && h.connected(j, trendGap(prefs.period(i))))
                         line(x, yy, prevX, prevY, k ? c.orange : c.blue, 1.8f);
                     else
                         dc->FillEllipse(Ellipse(Point2F(x, yy), 2, 2), ink(k ? c.orange : c.blue));
@@ -266,6 +266,6 @@ void PanelView::dashboard(const std::array<History, Count>& history) {
             line(17, y + 50.f, 305, y + 50.f, c.rule);
             y += 51;
         }
-    text(tr(L"过去 1 分钟", L"Last minute"), 11, y + 16.f, 300, 12, c.muted, center);
+    text(tr(L"过去 30 分钟", L"Last 30 minutes"), 11, y + 16.f, 300, 12, c.muted, center);
 }
 } // namespace trayloom

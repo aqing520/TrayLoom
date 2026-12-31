@@ -4,7 +4,7 @@
 namespace trayloom {
 struct Archive::Entry {
     Tick index;
-    Timeline::Bucket bucket;
+    Bucket bucket;
 };
 
 bool Archive::start(Tick now, const Streams& streams) {
@@ -50,8 +50,11 @@ bool Archive::start(Tick now, const Streams& streams) {
         // Unsigned Tick subtraction gives elapsed time even for samples predating this boot.
         pt.ms -= epoch;
         auto& list = streams[e.index]->minutes;
-        if (list.size() < 1441 && (list.empty() || now - list.back().point.ms > now - pt.ms))
+        if (list.size() < 1441 && (list.empty() || now - list.back().point.ms > now - pt.ms)) {
             list.push_back(b);
+            if (now - pt.ms <= trendWindow)
+                streams[e.index]->restored.push_back(pt);
+        }
     }
     return true;
 }

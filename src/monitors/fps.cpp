@@ -54,7 +54,6 @@ struct FpsMonitor::Trace {
     std::mutex guard;
     std::array<Chain, 8> chains{};
     Tick selected = 0;
-    std::vector<Point> points;
 
     explicit Trace(DWORD target) : pid(target) {
         LARGE_INTEGER hz{};
@@ -250,14 +249,11 @@ struct FpsMonitor::Trace {
         }
         if (!best)
             return {};
-        if (best->id != selected) {
-            selected = best->id;
-            points.clear();
-        }
+        selected = best->id;
         const auto first = std::lower_bound(best->frames.begin(), best->frames.end(), now - frequency * 60);
         return {first, best->frames.end()};
     }
-    void read(FpsData& out, Tick now) {
+    void read(FpsData& out) {
         auto frames = activeFrames();
         if (frames.size() >= 2) {
             // Measure the cadence of successful Present calls, not time blocked inside Present.
@@ -274,18 +270,19 @@ struct FpsMonitor::Trace {
             out.low =
                 double(frequency) * double(cut - firstInterval) / double(std::accumulate(firstInterval, cut, Stamp{}));
         }
-        if (!points.empty() && points.back().ms / 1000 == now / 1000)
-            points.pop_back();
-        if (out.current >= 0)
-            points.push_back({now, {out.current}});
-        while (!points.empty() && (points.size() > 60 || now - points.front().ms > 60000))
-            points.erase(points.begin());
-        out.points = points;
     }
 };
 
 FpsMonitor::FpsMonitor() = default;
 FpsMonitor::~FpsMonitor() = default;
+
+void FpsMonitor::reset() {
+    trace.reset();
+    trend = {};
+    trendPid = 0;
+    trendChain = 0;
+    retry = 0;
+}
 
 FpsData FpsMonitor::sample(DWORD pid, Tick now) {
     FpsData out;
@@ -307,10 +304,21 @@ FpsData FpsMonitor::sample(DWORD pid, Tick now) {
             retry = now + (denied ? 30000 : 5000);
         }
     }
-    if (trace)
-        trace->read(out, now);
-    else
+    if (!trace) {
         out.denied = denied;
+        return out;
+    }
+    trace->read(out);
+    if (out.current >= 0) {
+        // A temporary focus change stops ETW. Resume history only for the same game and swap chain.
+        if (trendPid != pid || trendChain != trace->selected) {
+            trend = {};
+            trendPid = pid;
+            trendChain = trace->selected;
+        }
+        trend.add(now, {out.current});
+        trend.append(out.points, now);
+    }
     return out;
 }
 } // namespace trayloom
