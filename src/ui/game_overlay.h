@@ -7,6 +7,7 @@ class GameOverlay {
     HWND game{};
     POINT origin{};
     int lastDpi = 0;
+    Tick lastSample = 0;
     std::array<wstring, 4> displayed{};
 
   public:

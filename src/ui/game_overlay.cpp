@@ -39,7 +39,69 @@ unsigned shade(unsigned coverage, unsigned ink) {
     return pixel;
 }
 
-bool render(HWND window, POINT pos, SIZE size, int dpi, const std::array<wstring, 4>& values) {
+constexpr int chartWidth = 88;
+constexpr Tick chartSpan = 20000;
+
+// Draw into the same coverage mask as the labels. The newest sample stays on the right.
+void sparkline(unsigned* pixels, SIZE size, int dpi, const std::vector<Point>& points) {
+    if (points.empty())
+        return;
+    const Tick now = points.back().ms;
+    auto valid = [now](const Point& p) {
+        return p.ms <= now && now - p.ms <= chartSpan && p.r.value >= 0 && std::isfinite(p.r.value);
+    };
+    double high = 0, low = INFINITY;
+    for (const auto& p : points) {
+        if (valid(p)) {
+            high = std::max(high, p.r.value);
+            low = std::min(low, p.r.value);
+        }
+    }
+    if (low > high)
+        return;
+    // A minimum range keeps sub-frame jitter from looking like a large drop.
+    const double range = std::max({10., high * .3, high - low});
+    const double bottom = std::max(0., (high + low - range) / 2);
+    const double scale = dpi / 96.;
+    auto stroke = [&](double x0, double y0, double x1, double y1, double radius) {
+        const double dx = x1 - x0, dy = y1 - y0, length2 = dx * dx + dy * dy;
+        const int left = std::max(0, int(x0 - radius - 1));
+        const int top = std::max(0, int(std::min(y0, y1) - radius - 1));
+        const int right = std::min(int(size.cx), int(x1 + radius + 2));
+        const int end = std::min(int(size.cy), int(std::max(y0, y1) + radius + 2));
+        for (int y = top; y < end; ++y)
+            for (int x = left; x < right; ++x) {
+                const double u = x + .5 - x0, v = y + .5 - y0;
+                const double t = length2 ? std::clamp((u * dx + v * dy) / length2, 0., 1.) : 0.;
+                const double a = u - t * dx, b = v - t * dy;
+                const double alpha = std::clamp(radius + .5 - std::sqrt(a * a + b * b), 0., 1.);
+                auto& pixel = pixels[y * size.cx + x];
+                pixel = std::max(pixel, unsigned(alpha * 255 + .5));
+            }
+    };
+    const Point* previous = nullptr;
+    double px = 0, py = 0;
+    for (const auto& p : points) {
+        if (!valid(p)) {
+            previous = nullptr;
+            continue;
+        }
+        const double x = scale * (94 + (chartWidth - 12) * (1. - double(now - p.ms) / chartSpan));
+        const double y = scale * (27 - 18 * (p.r.value - bottom) / range);
+        if (previous && p.ms - previous->ms < 1900)
+            stroke(px, py, x, y, .8 * scale);
+        else
+            stroke(x, y, x, y, .8 * scale);
+        if (&p == &points.back())
+            stroke(x, y, x, y, 2 * scale);
+        previous = &p;
+        px = x;
+        py = y;
+    }
+}
+
+bool render(HWND window, POINT pos, SIZE size, int dpi, const std::array<wstring, 4>& values,
+            const std::vector<Point>& points) {
     auto px = [dpi](int v) { return MulDiv(v, dpi, 96); };
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc)
@@ -73,10 +135,11 @@ bool render(HWND window, POINT pos, SIZE size, int dpi, const std::array<wstring
         DrawTextW(dc, titles[i], -1, &name, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
         SelectObject(dc, number);
         DrawTextW(dc, values[i].c_str(), -1, &value, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
-        x += 88;
+        x += 88 + (i == 0 ? chartWidth : 0);
     }
     GdiFlush();
-    int radius = px(9), accentEnd = px(90);
+    sparkline(pixels, size, dpi, points);
+    int radius = px(9), accentEnd = px(90 + chartWidth);
     for (int y = 0; y < size.cy; ++y) {
         const int dy = std::max(0, radius - std::min(y, int(size.cy) - 1 - y));
         for (int col = 0; col < size.cx; ++col) {
@@ -121,7 +184,7 @@ void GameOverlay::show(HWND target, const Snapshot& s, const Prefs& p) {
         dpi = 96;
     std::array<wstring, 4> values{};
     values[0] = num(s.fps.denied ? missing : s.fps.current);
-    int width = 96;
+    int width = 96 + chartWidth;
     for (auto module : {CPU, GPU, RAM})
         if (p.enabled(module) && s.metrics[module].value >= 0) {
             values[1 + module] = percent(s.metrics[module].value);
@@ -133,9 +196,10 @@ void GameOverlay::show(HWND target, const Snapshot& s, const Prefs& p) {
     POINT pos{right ? bounds.right - gap - size.cx : bounds.left + gap,
               p.overlay >= 3 ? bounds.bottom - gap - size.cy : bounds.top + gap};
     const bool moved = game != target || pos.x != origin.x || pos.y != origin.y || dpi != lastDpi;
-    if (!moved && values == displayed)
+    const Tick sample = s.fps.points.empty() ? 0 : s.fps.points.back().ms;
+    if (!moved && values == displayed && sample == lastSample)
         return;
-    if (!render(window, pos, size, dpi, values) ||
+    if (!render(window, pos, size, dpi, values, s.fps.points) ||
         (moved &&
          !SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSIZE | SWP_NOMOVE))) {
         hide();
@@ -143,6 +207,7 @@ void GameOverlay::show(HWND target, const Snapshot& s, const Prefs& p) {
     }
     origin = pos;
     lastDpi = dpi;
+    lastSample = sample;
     game = target;
     displayed = std::move(values);
 }
