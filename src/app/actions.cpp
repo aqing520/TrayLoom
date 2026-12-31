@@ -4,6 +4,15 @@
 
 namespace trayloom {
 void Application::action(int id) {
+    if ((id >= ProcessRow && id < ProcessRow + 8) || id == EndProcess) {
+        processAction(id);
+        return;
+    }
+    if (ui.selectedProcess.pid) {
+        ui.selectedProcess = {};
+        if (fly)
+            InvalidateRect(fly, nullptr, FALSE);
+    }
     if (id == None || id == Chart)
         return;
     if (id == Close) {

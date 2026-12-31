@@ -70,6 +70,7 @@ class Application {
     LRESULT message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static LRESULT CALLBACK dispatch(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     void changeStartup();
+    void processAction(int id);
     void action(int id);
     void command(UINT cmd);
 

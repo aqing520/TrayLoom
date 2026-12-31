@@ -72,6 +72,8 @@ Use the chart's time selector to switch between 1, 2, 3, 5, or 10 minutes of liv
 
 Switching GPUs, volumes, or network adapters resets the corresponding chart. Both live and historical buffers have fixed limits. CPU, GPU, memory, network, and disk rankings run on demand in their detail panels. Processes with the same name are grouped by default. In **Settings → Sampling**, you can disable grouping, choose 0, 3, 5, or 8 rows, and adjust the refresh interval. Setting the row count to zero disables ranking queries.
 
+**End a process** — Click a live ranking row to select a process. For a group, choose a PID from the list sorted by usage. The selected row shows that instance’s usage. Click the red **×** on the left to force it to exit immediately. Unsaved work may be lost. Press Esc or click the row again to cancel. The action is limited to the selected instance in your own Windows session. It is disabled for cached and paused rankings. TrayLoom checks the process start time and refuses to end itself or critical processes.
+
 By default, history stays in memory and TrayLoom uploads no monitoring data. If you enable 24-hour history, TrayLoom writes minute summaries to `TrayLoom.history` in the settings folder every minute and on normal exit. This includes summaries already in memory. The file excludes process names, device names, SSIDs, IP addresses, and MAC addresses. Restarting restores hourly views only. Disabling storage clears the saved records and leaves the file header.
 
 The history file is unencrypted. When sharing TrayLoom, include the executable and the [license](LICENSE). Leave out your settings and history files.

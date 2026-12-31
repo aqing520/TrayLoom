@@ -150,6 +150,8 @@ void Application::open(Module page, bool toggle) {
     }
     if (page != Settings)
         anchor = page;
+    ui.selectedProcess = ui.pressedProcess = {};
+    ui.pressedRow = None;
     ui.more = 0;
     ui.showIPv6 = false;
     ui.alternate = false;

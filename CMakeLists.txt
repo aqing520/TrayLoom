@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TrayLoom VERSION 0.3.2 LANGUAGES CXX)
+project(TrayLoom VERSION 0.3.3 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "TrayLoom requires a 64-bit Windows MSVC toolchain.")
@@ -17,6 +17,7 @@ add_library(trayloom_runtime STATIC
     include/trayloom/model.h
     include/trayloom/network_data.h
     src/app/actions.cpp
+    src/app/process_actions.cpp
     src/app/application.cpp
     src/app/application.h
     src/app/menu.cpp
@@ -55,6 +56,8 @@ add_library(trayloom_runtime STATIC
     src/platform/install.cpp
     src/platform/logon_task.cpp
     src/platform/logon_task.h
+    src/platform/process.cpp
+    src/platform/process.h
     src/platform/paths.cpp
     src/platform/paths.h
     src/platform/startup.cpp

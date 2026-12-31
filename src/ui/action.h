@@ -55,6 +55,8 @@ enum Action {
     Padding = 120,
     Alert = 130,
     Visit = 140,
+    ProcessRow = 150,
+    EndProcess = 160,
     CoreBar = 200
 };
 } // namespace trayloom

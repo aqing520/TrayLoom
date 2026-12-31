@@ -99,17 +99,14 @@ class Ranking {
                         label.resize(label.size() - 4);
                     if (page == RAM && label == L"Memory Compression")
                         s.compressed = value;
-                    if (p.merge) {
-                        auto [it, inserted] = groups.try_emplace(label, s.top.size());
-                        if (!inserted) {
-                            auto& item = s.top[it->second];
-                            item.value += value;
-                            item.upload += upload;
-                            ++item.instances;
-                        } else
-                            s.top.push_back({label, value, pid, 1, upload});
-                    } else
-                        s.top.push_back({label, value, pid, 1, upload});
+                    LONGLONG created{};
+                    memcpy(&created, buf.data() + pos + 32, sizeof(created));
+                    size_t index = s.top.size();
+                    if (p.merge)
+                        index = groups.try_emplace(label, index).first->second;
+                    if (index == s.top.size())
+                        s.top.push_back({std::move(label)});
+                    s.top[index].add({{pid, created}, value, upload});
                 }
             }
             if (info->NextEntryOffset < sizeof(Info))
@@ -121,7 +118,7 @@ class Ranking {
         auto count = std::min(size_t(p.rows), s.top.size());
         std::partial_sort(s.top.begin(), s.top.begin() + count, s.top.end(), [](auto& a, auto& b) {
             double x = a.value + a.upload, y = b.value + b.upload;
-            return x == y ? a.pid < b.pid : x > y;
+            return x == y ? a.members.front().id.pid < b.members.front().id.pid : x > y;
         });
         s.top.resize(count);
     }

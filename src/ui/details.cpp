@@ -5,6 +5,11 @@ namespace trayloom {
 using namespace D2D1;
 
 void PanelView::processes(int start) {
+    ui.paintedRows = {};
+    const bool live = !ui.cached && !ui.paused && !s.paused && !s.rankWarming && s.ranking == m && s.view == m;
+    if (!live ||
+        std::none_of(s.top.begin(), s.top.end(), [&](const Process& row) { return row.find(ui.selectedProcess); }))
+        ui.selectedProcess = {};
     bool rates = m == Net && s.networkRank == NetworkRank::Rates;
     auto netTitle = rates ? tr(L"进程上下行 · 全机", L"Process traffic · All adapters")
                     : s.networkRank == NetworkRank::Connections
@@ -17,10 +22,15 @@ void PanelView::processes(int start) {
         text(tr(L"速率统计不可用，按已建立的 TCP 连接数排序", L"Rates unavailable · Ranked by TCP connections"), 12,
              start - 18.f, 298, 11, c.muted, center);
     bool previous = s.rankWarming && !s.top.empty();
-    section(wstring(titles[m]) + (previous ? tr(L" · 上次", L" · Last") : L""), float(start),
-            previous || m == Net   ? 115.f
-            : m == CPU || m == RAM ? 55.f
-                                   : 90.f);
+    if (ui.selectedProcess.pid)
+        section(L"PID " + std::to_wstring(ui.selectedProcess.pid) +
+                    tr(L"   ·   × 强制结束此进程", L"   ·   × End this process"),
+                float(start), 125);
+    else
+        section(wstring(titles[m]) + (previous ? tr(L" · 上次", L" · Last") : L""), float(start),
+                previous || m == Net   ? 115.f
+                : m == CPU || m == RAM ? 55.f
+                                       : 90.f);
     if (s.ranking != m || s.top.empty()) {
         text(m == Net && !s.rankWarming && s.ranking == Net
                  ? (s.networkRank == NetworkRank::Unavailable ? tr(L"无法读取网络进程", L"Network data unavailable")
@@ -37,21 +47,42 @@ void PanelView::processes(int start) {
         if (++shown > prefs.rows)
             break;
         y += 22;
-        if (auto icon = res.processIcon(item))
+        int index = shown - 1;
+        auto member = item.find(ui.selectedProcess);
+        bool group = item.members.size() > 1;
+        if (live && !item.members.empty()) {
+            ui.paintedRows[index] = item.members.front().id;
+            control(ProcessRow + index, member ? 37 : 12, int(y) - 11, member ? 273 : 298, 22, member != nullptr);
+        }
+        if (member) {
+            control(EndProcess, 12, int(y) - 11, 25, 22);
+            box(16, y - 9, 18, 18, 9, ui.hover == EndProcess ? 0xc42b1c : 0xdb3c36);
+            line(21.5f, y - 3.5f, 28.5f, y + 3.5f, 0xffffff, 1.6f);
+            line(21.5f, y + 3.5f, 28.5f, y - 3.5f, 0xffffff, 1.6f);
+        } else if (auto icon = res.processIcon(item))
             dc->DrawBitmap(icon, RectF(17, y - 8, 33, y + 8));
         else
             text(L"\xe737", 17, y, 16, 13, c.muted, center, false, true);
-        text(item.name + (item.instances > 1 ? L"  ×" + num(item.instances) : L""), 40, y, rates ? 84.f : 156.f, 13,
-             c.text);
+        float width = rates ? 84.f : 156.f;
+        if (group && !member) {
+            float badge = item.members.size() < 100 ? 34.f : 43.f;
+            width -= badge;
+            text(num(double(item.members.size())), 40 + width, y, badge - 13, 11, c.muted, right);
+            if (live)
+                text(L"\xe70d", 40 + width + badge - 13, y, 13, 9, c.muted, center, false, true);
+        }
+        text(item.name, 40, y, width, 13, c.text);
+        const double value = member ? member->value : item.value;
+        const double upload = member ? member->upload : item.upload;
         if (rates) {
-            text(L"↓ " + rate(item.value, prefs.bits), 125, y, 88, 11, c.text, right, true);
-            text(L"↑ " + rate(item.upload, prefs.bits), 215, y, 90, 11, c.text, right, true);
+            text(L"↓ " + rate(value, prefs.bits), 125, y, 88, 11, c.text, right, true);
+            text(L"↑ " + rate(upload, prefs.bits), 215, y, 90, 11, c.text, right, true);
             continue;
         }
-        text(m == RAM    ? num(item.value / 1048576, 1, L" MiB")
-             : m == Net  ? num(item.value)
-             : m == Disk ? rate(item.value)
-                         : percent(item.value, 1),
+        text(m == RAM    ? num(value / 1048576, 1, L" MiB")
+             : m == Net  ? num(value)
+             : m == Disk ? rate(value)
+                         : percent(value, 1),
              199, y, 106, 13, c.text, right, true);
     }
 }

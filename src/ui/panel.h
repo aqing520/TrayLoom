@@ -48,6 +48,9 @@ struct PanelState {
     startup::State logon;
     update::Status updateStatus = update::Status::Idle;
     wstring latest;
+    ProcessId selectedProcess, pressedProcess;
+    std::array<ProcessId, 8> paintedRows{};
+    int pressedRow = None;
     bool alternate = false, hotkeyError = false, paused = false;
     wstring error;
     bool compactNet = false, cached = false, pinned = false, table = false, saved = true, showIPv6 = false;

@@ -93,12 +93,32 @@ inline Reading delta(Counters old, Counters now, Tick ms) {
         return {};
     return {(now.in - old.in) * 1000. / ms, (now.out - old.out) * 1000. / ms};
 }
+struct ProcessId {
+    DWORD pid = 0;
+    LONGLONG created = 0;
+    bool operator==(const ProcessId&) const = default;
+};
+struct ProcessInstance {
+    ProcessId id;
+    double value, upload;
+};
 struct Process {
     wstring name;
-    double value;
-    DWORD pid;
-    int instances = 1;
-    double upload = 0;
+    double value = 0, upload = 0;
+    std::vector<ProcessInstance> members;
+    void add(ProcessInstance instance) {
+        value += instance.value;
+        upload += instance.upload;
+        members.push_back(instance);
+    }
+    const ProcessInstance* find(ProcessId id) const {
+        if (!id.pid)
+            return nullptr;
+        for (const auto& member : members)
+            if (member.id == id)
+                return &member;
+        return nullptr;
+    }
 };
 struct Pack {
     wstring name;

@@ -5,13 +5,16 @@ namespace trayloom {
 using namespace D2D1;
 
 ID2D1Bitmap* Panel::Resources::processIcon(const Process& row) {
+    if (row.members.empty())
+        return nullptr;
+    auto pid = row.members.front().id.pid;
     if (icons.size() >= 64)
         icons.clear();
-    auto [it, created] = icons.try_emplace({row.pid, row.name});
+    auto [it, created] = icons.try_emplace({pid, row.name});
     auto& image = it->second;
     if (!created)
         return image.Get();
-    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, row.pid);
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (!h)
         return nullptr;
     wchar_t path[MAX_PATH]{};

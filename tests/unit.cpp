@@ -4,6 +4,8 @@
 #include "core/config.h"
 #include "core/detail_cache.h"
 #include "monitors/network.h"
+#include "monitors/ranking.h"
+#include "platform/process.h"
 #include "monitors/network_rank.h"
 #include "monitors/topology.h"
 #include "platform/taskbar.h"
@@ -25,6 +27,66 @@ using namespace trayloom;
         }                                                                                                              \
     } while (0)
 namespace {
+int testProcesses() {
+    CHECK(endProcess({GetCurrentProcessId(), 1}) == EndResult::Blocked);
+    CHECK(endProcess({4, 1}) == EndResult::Blocked);
+    Process group{L"demo"};
+    group.add({{10, 123}, 2, 1});
+    group.add({{20, 456}, 1, 5});
+    CHECK(group.value == 3 && group.upload == 6);
+    CHECK(!group.find({10, 124}) && group.find({20, 456}));
+    auto menu = processOptions(group, Net, NetworkRank::Rates, Prefs{});
+    CHECK(menu.current == -1 && menu.items.size() == 2 && menu.items.front().first == 1);
+    CHECK(menu.items.front().second.starts_with(L"PID 20 "));
+    for (auto m : {CPU, GPU, RAM, Net, Disk})
+        CHECK(processOptions(group, m, NetworkRank::Connections, Prefs{}).items.front().first == 0);
+
+    // Only use children created by this test. Never act on an arbitrary ranked row.
+    auto exe = executablePath();
+    auto launch = [&]() {
+        STARTUPINFOW si{sizeof(si)};
+        PROCESS_INFORMATION pi{};
+        auto args = L"\"" + exe + L"\" --ranking-child";
+        if (!CreateProcessW(exe.c_str(), args.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si,
+                            &pi))
+            return PROCESS_INFORMATION{};
+        CloseHandle(pi.hThread);
+        return pi;
+    };
+    auto one = launch(), two = launch();
+    CHECK(one.hProcess && two.hProcess);
+    Prefs p;
+    p.rows = 100000;
+    Snapshot frame;
+    Ranking ranking;
+    ranking.sample(frame, p, RAM, GetTickCount64(), {});
+    ProcessId target{};
+    for (const auto& row : frame.top) {
+        bool sibling = false;
+        for (const auto& member : row.members) {
+            if (member.id.pid == one.dwProcessId)
+                target = member.id;
+            if (member.id.pid == two.dwProcessId)
+                sibling = true;
+        }
+        if (target.pid) {
+            CHECK(sibling);
+            break;
+        }
+    }
+    CHECK(target.pid == one.dwProcessId && target.created > 0);
+    CHECK(endProcess({target.pid, target.created + 1}) == EndResult::Gone);
+    CHECK(WaitForSingleObject(one.hProcess, 0) == WAIT_TIMEOUT);
+    CHECK(endProcess(target) == EndResult::Requested);
+    CHECK(WaitForSingleObject(one.hProcess, 3000) == WAIT_OBJECT_0);
+    CHECK(WaitForSingleObject(two.hProcess, 0) == WAIT_TIMEOUT);
+    CHECK(TerminateProcess(two.hProcess, 0));
+    CHECK(WaitForSingleObject(two.hProcess, 3000) == WAIT_OBJECT_0);
+    CloseHandle(one.hProcess);
+    CloseHandle(two.hProcess);
+    return 0;
+}
+
 int testStartup() {
     using namespace startup;
     CHECK(legacyCommand(L"\"D:\\Apps With Spaces\\TrayLoom.exe\""));
@@ -242,7 +304,7 @@ int testDetails() {
     Frame frame;
     frame.view = Net;
     frame.networkRank = NetworkRank::Connections;
-    frame.top = {{L"demo", 10, 42}};
+    frame.top = {{L"demo", 10, 0, {{{42, 1}, 10, 0}}}};
     cache.update(frame, 0);
     frame.networkRank = NetworkRank::Rates;
     frame.top.clear();
@@ -448,7 +510,7 @@ int testDetailCache() {
         frame.view = Module(i);
         frame.metrics[i] = {double(40 + i)};
         frame.series.points = {{1000, {double(i)}}};
-        frame.top = {{L"test", 3, 1}};
+        frame.top = {{L"test", 3, 0, {{{1, 1}, 3, 0}}}};
         cache.update(frame, 1);
     }
     for (int i = 0; i < Count; ++i) {
@@ -551,13 +613,17 @@ int testPlacement() {
 }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--ranking-child") {
+        Sleep(10000);
+        return 0;
+    }
     winrt::init_apartment();
     int updateResult = testUpdates();
     winrt::uninit_apartment();
-    if (updateResult || testStartup() || testConfig() || testPreferenceActions() || testDetails() || testSelections() ||
-        testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() || testExpiryAndThresholds() ||
-        testPlacement())
+    if (updateResult || testProcesses() || testStartup() || testConfig() || testPreferenceActions() || testDetails() ||
+        testSelections() || testLayout() || testHistory() || testNetworkAlerts() || testDetailCache() ||
+        testExpiryAndThresholds() || testPlacement())
         return 1;
     puts("PASS: update policy and integrity, logon task policy, settings migration, preference actions, 255 masks, "
          "widget modes, units, deltas, 24h "

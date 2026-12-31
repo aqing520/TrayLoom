@@ -2,6 +2,35 @@
 #include <trayloom/format.h>
 
 namespace trayloom {
+static wstring processUsage(Module page, NetworkRank mode, const Prefs& prefs, const ProcessInstance& member) {
+    if (page == RAM)
+        return num(member.value / 1048576, 1, L" MiB");
+    if (page == Disk)
+        return rate(member.value);
+    if (page == Net)
+        return mode == NetworkRank::Rates
+                   ? L"↓ " + rate(member.value, prefs.bits) + L"  ↑ " + rate(member.upload, prefs.bits)
+                   : num(member.value, 0, L" TCP");
+    return percent(member.value, 1);
+}
+
+Selection processOptions(const Process& row, Module page, NetworkRank mode, const Prefs& prefs) {
+    Selection options;
+    options.current = -1;
+    for (int i = 0; i < int(row.members.size()); ++i) {
+        const auto& member = row.members[i];
+        options.add(i, L"PID " + std::to_wstring(member.id.pid) + L"   ·   " + processUsage(page, mode, prefs, member));
+    }
+    std::stable_sort(options.items.begin(), options.items.end(), [&](const auto& a, const auto& b) {
+        const auto& x = row.members[a.first];
+        const auto& y = row.members[b.first];
+        if (page == Net && mode == NetworkRank::Rates)
+            return x.value + x.upload > y.value + y.upload;
+        return x.value > y.value;
+    });
+    return options;
+}
+
 Selection selectionFor(int id, const Prefs& p, const PanelState& ui, const Frame& s) {
     Selection menu;
     auto off = p.tr(L"关闭", L"Off");

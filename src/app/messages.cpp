@@ -11,7 +11,10 @@ void trackMouse(HWND hwnd) {
 
 void Application::key(UINT key) {
     if (key == VK_ESCAPE) {
-        close();
+        if (ui.selectedProcess.pid)
+            action(None);
+        else
+            close();
         return;
     }
     if (key == VK_TAB && !ui.controls.empty()) {
@@ -119,8 +122,14 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return MA_NOACTIVATE;
             break;
         case WM_LBUTTONDOWN:
-            if (hwnd == fly)
+            if (hwnd == fly) {
                 dismissedOption = None;
+                ui.pressedRow = ui.hit(
+                    {MulDiv(GET_X_LPARAM(lp), panelWidth, flyWidth), MulDiv(GET_Y_LPARAM(lp), panelWidth, flyWidth)});
+                ui.pressedProcess = ui.selectedProcess;
+                if (ui.pressedRow >= ProcessRow && ui.pressedRow < ProcessRow + 8)
+                    ui.pressedProcess = ui.paintedRows[ui.pressedRow - ProcessRow];
+            }
             break;
         case WM_MOUSEMOVE:
         case WM_LBUTTONUP: {
@@ -144,7 +153,13 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     ui.focus = None;
                     const bool dismissed = id == dismissedOption;
                     dismissedOption = None;
-                    if (!dismissed)
+                    bool same = true;
+                    if (id == EndProcess)
+                        same = ui.pressedRow == id && ui.pressedProcess == ui.selectedProcess;
+                    if (id >= ProcessRow && id < ProcessRow + 8)
+                        same = ui.pressedRow == id && ui.pressedProcess == ui.paintedRows[id - ProcessRow];
+                    ui.pressedRow = None;
+                    if (!dismissed && same)
                         action(id);
                 } else {
                     int cursor = id == Chart ? pt.x : -1;
@@ -187,7 +202,7 @@ LRESULT Application::message(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 command(LOWORD(wp));
             return 0;
         case WM_KEYDOWN:
-            if (hwnd == fly)
+            if (hwnd == fly && !(ui.focus == EndProcess && (lp & (1L << 30))))
                 key(UINT(wp));
             return 0;
         case WM_ACTIVATE:
